@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MDT Field Scanner</title>
+<style>
+:root{--navy:#0b2545;--gold:#c9a227;--bg:#f4f5f7;--card:#fff;--ink:#14202e;--mute:#5a6878;--line:#d9dee5;--ok:#1d7a46;--new:#b26a00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Arial,Helvetica,sans-serif}
+header{background:var(--navy);color:#fff;padding:16px;border-bottom:4px solid var(--gold);display:flex;align-items:center;gap:12px}
+header h1{margin:0;font-size:22px}header p{margin:2px 0 0;color:#c9d5e3;font-size:13px}
+#back{background:none;border:0;color:var(--gold);font:700 26px Arial;padding:0 6px;min-height:44px;cursor:pointer}
+main{max-width:900px;margin:0 auto;padding:14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:22px 14px;text-align:center;cursor:pointer;font:700 18px Arial;color:var(--navy);min-height:120px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.tile small{font:400 13px Arial;color:var(--mute)}
+.tile:active{border-color:var(--gold)}
+button{font:700 16px Arial;border-radius:12px;padding:12px;min-height:50px;border:2px solid var(--gold);background:var(--navy);color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:var(--navy);border-color:var(--line)}
+button:focus-visible,.tile:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.acts .big{grid-column:1/-1;font-size:20px;min-height:62px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:12px 0}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+.sum b{display:block;font-size:22px;color:var(--navy)}.sum small{font-size:12px;color:var(--mute)}
+.info{font-size:14px;color:var(--mute);margin:8px 0}
+input[type=search]{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;background:var(--card);font-size:14px}
+th{background:var(--navy);color:#fff;text-align:left;padding:8px;border-bottom:3px solid var(--gold)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.mono{font:700 13px monospace;word-break:break-all}td.im{font:12px monospace;color:var(--mute)}
+tr.seen td{background:#e7f5ec}tr.added td{background:#fff3dc}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;margin:3px 3px 0 0}
+.t-s{background:#d1f2dd;color:var(--ok)}.t-n{background:#ffe2b3;color:var(--new)}.t-r{background:var(--gold);color:var(--navy);font-weight:700}
+select{font-size:14px;padding:6px;border-radius:8px;border:1px solid var(--line);max-width:100%}
+#scanner{position:fixed;inset:0;background:#000;z-index:10;display:none;flex-direction:column}
+#scanner.on{display:flex}
+#vwrap{position:relative;flex:1;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover}
+#frame{position:absolute;left:6%;right:6%;top:38%;height:24%;border:3px solid var(--gold);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);transition:border-color .15s}
+#frame.hit{border-color:#3ee07f}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#msg{background:var(--navy);color:#fff;padding:14px;font-size:17px;min-height:76px;border-top:4px solid var(--gold)}
+#msg .code{font:700 17px monospace;color:var(--gold);word-break:break-all}
+#count{color:#c9d5e3;font-size:13px}
+.sbar{display:flex;gap:10px;padding:10px;background:var(--navy)}.sbar button{flex:1}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;z-index:20;max-width:90vw}
+.toast.on{opacity:1}
+[hidden]{display:none!important}
+@media(max-width:600px){th.hm,td.hm{display:none}}
+</style>
+</head>
+<body>
+<header><button id="back" hidden aria-label="Back">‹</button><div><h1 id="title">MDT Field Scanner</h1><p id="sub">Field Engineering &amp; Systems Maintenance</p></div></header>
+<main>
+  <section id="home">
+    <div class="tiles" id="tiles"></div>
+    <p class="info">Pick a section, load its Excel sheet once, then scan. Data stays on this phone. Nothing is stored on the website.</p>
+  </section>
+
+  <section id="sec" hidden>
+    <div class="acts">
+      <button class="big" id="scanBtn">📷 Scan</button>
+      <button class="ghost" id="loadBtn">Load Excel sheet</button>
+      <button id="saveBtn">Update Excel sheet</button>
+    </div>
+    <input type="file" id="xfile" accept=".xlsx,.xls,.csv" hidden>
+    <div class="sum" id="sum"></div>
+    <div class="info" id="info"></div>
+    <input type="search" id="q" placeholder="Search">
+    <table><thead id="thead"></thead><tbody id="rows"></tbody></table>
+    <p class="info"><button class="ghost" id="clearSeen" style="min-height:40px;padding:8px 12px">Clear scan marks</button></p>
+  </section>
+</main>
+
+<div id="scanner">
+  <div id="vwrap"><video id="video" playsinline muted></video><div id="frame"></div><div id="flash"></div></div>
+  <div id="msg">Starting camera…</div>
+  <div class="sbar"><button class="ghost" id="torch" hidden>Light</button><button id="done">Done <span id="count"></span></button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+{
+/* ---------- sections ---------- */
+const SECTIONS={
+  modems:{name:"Modems",blurb:"Spare modem inventory",file:"MDT_Spare_Modem_Inventory",
+    cols:[["sn","Serial Number",/serial/i],["i1","IMEI 1",/imei\s*1/i],["i2","IMEI 2",/imei\s*2/i],["status","Status",/status/i],["rail","Rail Priority",/rail/i]],
+    statuses:["In Stock","Programmed – Ready","Installed","Faulty – Returned to ITD"],
+    keys:["sn","i1","i2"],
+    classify:c=>/^ND[0-9A-Z]{10,}$/.test(c)?"sn":/^\d{15}$/.test(c)?"imei":null},
+  radios:{name:"Radios",blurb:"Portable & mobile radios",file:"MDT_Radio_Inventory",cols:[["sn","Serial Number",/serial|s\/?n/i],["model","Model",/model/i],["status","Status",/status/i]],statuses:["In Service","Spare","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
+  signs:{name:"Destination Signs",blurb:"Signs & controllers",file:"MDT_Destination_Sign_Inventory",cols:[["sn","Serial Number",/serial|s\/?n/i],["part","Part #",/part/i],["status","Status",/status/i]],statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
+  clever:{name:"Clever Devices",blurb:"CAD/AVL & onboard units",file:"MDT_Clever_Devices_Inventory",cols:[["sn","Serial Number",/serial|s\/?n/i],["part","Part #",/part/i],["status","Status",/status/i]],statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null}
+};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2200)};
+const load=k=>{try{return JSON.parse(localStorage.getItem('mdtfs-'+k))||[]}catch(e){return[]}};
+const store=(k,v)=>{try{localStorage.setItem('mdtfs-'+k,JSON.stringify(v))}catch(e){}};
+let cur=null,inv=[];
+
+$('tiles').innerHTML=Object.entries(SECTIONS).map(([k,s])=>`<div class="tile" tabindex="0" data-k="${k}">${esc(s.name)}<small>${esc(s.blurb)}</small></div>`).join('');
+
+function open(k){
+  cur=k;inv=load(k);const s=SECTIONS[k];
+  $('home').hidden=true;$('sec').hidden=false;$('back').hidden=false;
+  $('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';render();window.scrollTo(0,0);
+}
+function home(){cur=null;$('home').hidden=false;$('sec').hidden=true;$('back').hidden=true;$('title').textContent='MDT Field Scanner';$('sub').textContent='Field Engineering & Systems Maintenance'}
+function route(){const h=location.hash.slice(1);SECTIONS[h]?open(h):home()}
+
+function render(){
+  const s=SECTIONS[cur],q=$('q').value.trim().toUpperCase();
+  const show=s.cols.filter(c=>c[0]!=='rail');
+  $('thead').innerHTML=`<tr><th>#</th>${show.map(c=>`<th class="${c[0]==='i1'||c[0]==='i2'||c[0]==='model'||c[0]==='part'?'hm':''}">${esc(c[1])}</th>`).join('')}</tr>`;
+  $('rows').innerHTML=inv.map((m,i)=>({m,i})).filter(({m})=>!q||s.cols.map(c=>m[c[0]]||'').join(' ').toUpperCase().includes(q)).map(({m,i})=>
+   `<tr class="${m.added?'added':m.seen?'seen':''}"><td>${i+1}</td>${show.map(c=>{
+     if(c[0]==='status')return `<td><select data-i="${i}">${[...new Set([m.status,...s.statuses].filter(Boolean))].map(x=>`<option${x===m.status?' selected':''}>${esc(x)}</option>`).join('')}</select></td>`;
+     if(c[0]==='sn')return `<td class="mono">${esc(m.sn)}<br>${m.rail?'<span class="tag t-r">RAIL PRIORITY</span>':''}${m.seen?`<span class="tag t-s">Scanned ${esc(m.seen)}</span>`:''}${m.added?'<span class="tag t-n">New</span>':''}</td>`;
+     return `<td class="im hm">${esc(m[c[0]])}</td>`}).join('')}</tr>`).join('');
+  const cnt=x=>inv.filter(m=>m.status===x).length;
+  const tiles=s.statuses.map(x=>[x,cnt(x)]).concat(inv.some(m=>m.rail)?[["Rail Priority",inv.filter(m=>m.rail).length]]:[]).concat([["Total",inv.length]]);
+  $('sum').innerHTML=tiles.map(([l,n])=>`<div><b>${n}</b><small>${esc(l)}</small></div>`).join('');
+  const seen=inv.filter(m=>m.seen).length;
+  $('info').textContent=inv.length?`${seen} of ${inv.length} scanned this round.`:'No list loaded yet. Tap "Load Excel sheet", or just scan to start a new list.';
+}
+
+/* ---------- Excel in ---------- */
+async function readXlsx(f){
+  const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+  const ws=wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+  const s=SECTIONS[cur];
+  const hi=rows.findIndex(r=>r.some(v=>s.cols[0][2].test(String(v))));
+  if(hi<0){toast('Could not find a "Serial Number" header in that sheet');return}
+  const idx={};s.cols.forEach(([k,,re])=>{idx[k]=rows[hi].findIndex(v=>re.test(String(v)))});
+  const out=[];
+  for(const r of rows.slice(hi+1)){
+    const sn=String(r[idx.sn]||'').trim();if(!sn)continue;
+    const m={seen:'',added:false};s.cols.forEach(([k])=>{if(idx[k]>=0)m[k]=String(r[idx[k]]||'').trim()});
+    m.sn=sn.toUpperCase();m.rail=/^y/i.test(m.rail||'');if(!m.status)m.status=s.statuses[0];out.push(m);
+  }
+  inv=out;store(cur,inv);render();toast(`Loaded ${out.length} items`);
+}
+
+/* ---------- Excel out ---------- */
+function saveXlsx(){
+  if(!window.XLSX){toast('Excel library not loaded. Check internet.');return}
+  const s=SECTIONS[cur];
+  const head=["#",...s.cols.map(c=>c[1]),"Last Scanned"];
+  const rows=[head,...inv.map((m,i)=>[i+1,...s.cols.map(([k])=>k==='rail'?(m.rail?'YES':''):(m[k]||'')),m.seen||''])];
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=head.map((h,i)=>({wch:i?Math.max(14,h.length+4):5}));
+  for(let r=2;r<=rows.length;r++)for(let c=1;c<head.length;c++){const a=XLSX.utils.encode_cell({r:r-1,c});if(ws[a])ws[a].t='s'}
+  ws['!autofilter']={ref:`A1:${XLSX.utils.encode_col(head.length-1)}${rows.length}`};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,s.name.slice(0,31));
+  XLSX.writeFile(wb,`${s.file}_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+/* ---------- feedback ---------- */
+let actx;
+function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=ok?1800:700;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+(ok?.12:.35))}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(ok?90:[60,60,60])}catch(e){}
+  const f=$('flash');f.style.opacity=.6;setTimeout(()=>f.style.opacity=0,120);
+  const fr=$('frame');fr.classList.add('hit');setTimeout(()=>fr.classList.remove('hit'),500)}
+
+/* ---------- scan handling ---------- */
+let lastCode='',lastAt=0,lastNew=-1,lastNewAt=0,sessionCount=0;
+const stamp=()=>new Date().toLocaleString([],{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+function handle(raw){
+  const s=SECTIONS[cur];const code=String(raw).trim().toUpperCase().replace(/^(S\/N:?|SN:?|IMEI:?)\s*/,'');
+  const t=Date.now();if(code===lastCode&&t-lastAt<3000)return;lastCode=code;lastAt=t;
+  const kind=s.classify(code);let msg,ok=true;
+  const i=inv.findIndex(m=>s.keys.some(k=>m[k]&&m[k]===code));
+  if(i>=0){inv[i].seen=stamp();msg=`✔ Found #${i+1} · ${inv[i].sn} · ${inv[i].status}${inv[i].rail?' · RAIL PRIORITY':''}`}
+  else if(kind==='sn'){const m={sn:code,status:s.statuses[0],seen:stamp(),added:true};inv.push(m);lastNew=inv.length-1;lastNewAt=t;
+    msg=`➕ New item added as #${inv.length}`+(s.keys.includes('i1')?'. Scan its IMEIs next.':'')}
+  else if(kind==='imei'&&lastNew>=0&&t-lastNewAt<90000&&(!inv[lastNew].i1||!inv[lastNew].i2)){const m=inv[lastNew];if(!m.i1)m.i1=code;else m.i2=code;msg=`➕ IMEI added to ${m.sn}`}
+  else if(kind==='imei'){ok=false;msg='IMEI not on list. Scan the S/N barcode first.'}
+  else{ok=false;msg='Not a recognized barcode for this section'}
+  beep(ok);if(ok)sessionCount++;
+  store(cur,inv);render();$('msg').innerHTML=`${esc(msg)}<br><span class="code">${esc(code)}</span>`;$('count').textContent=sessionCount?`(${sessionCount})`:'';
+}
+
+/* ---------- camera ---------- */
+let stream,timer,detector,zx,track;
+async function startScan(){
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  sessionCount=0;$('count').textContent='';$('scanner').classList.add('on');$('msg').textContent='Starting camera…';
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+  catch(e){$('msg').textContent=location.protocol==='https:'?'Camera permission denied. Tap the lock icon by the address and allow Camera.':'Live camera needs the https link. Open this from your GitHub Pages bookmark.';return}
+  const v=$('video');v.srcObject=stream;await v.play();track=stream.getVideoTracks()[0];
+  try{const cap=track.getCapabilities?track.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]});$('torch').hidden=!cap.torch}catch(e){}
+  if('BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','qr_code','data_matrix'].filter(x=>f.includes(x))})}catch(e){detector=null}}
+  if(!detector&&window.ZXing){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.QR_CODE]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}
+  if(!detector&&!zx){$('msg').textContent='Barcode reader could not load. Check internet.';return}
+  $('msg').textContent='Ready. Hover over a barcode.';loop();
+}
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+async function loop(){
+  if(!stream)return;const v=$('video');
+  try{if(v.readyState>=2){
+    if(detector){for(const b of await detector.detect(v))handle(b.rawValue)}
+    else{const w=v.videoWidth,h=v.videoHeight,ch=Math.round(h*.3);cv.width=w;cv.height=ch;cx.drawImage(v,0,Math.round(h*.35),w,ch,0,0,w,ch);
+      try{handle(zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText())}catch(e){}}
+  }}catch(e){}
+  timer=setTimeout(loop,150);
+}
+let torchOn=false;
+function stopScan(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
+
+/* ---------- events ---------- */
+$('tiles').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(t)location.hash=t.dataset.k});
+$('tiles').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=e.target.closest('[data-k]');if(t)location.hash=t.dataset.k}});
+$('back').addEventListener('click',()=>{location.hash='home'});
+$('scanBtn').addEventListener('click',startScan);
+$('done').addEventListener('click',()=>{stopScan();if(sessionCount)toast(`${sessionCount} scanned. Tap "Update Excel sheet" to save.`)});
+$('torch').addEventListener('click',()=>{torchOn=!torchOn;try{track.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){}});
+$('loadBtn').addEventListener('click',()=>$('xfile').click());
+$('xfile').addEventListener('change',e=>{const f=e.target.files[0];if(f)readXlsx(f).catch(()=>toast('Could not read that file'));e.target.value=''});
+$('saveBtn').addEventListener('click',saveXlsx);
+$('q').addEventListener('input',render);
+$('rows').addEventListener('change',e=>{const i=e.target.dataset.i;if(i==null)return;inv[i].status=e.target.value;store(cur,inv);render()});
+$('clearSeen').addEventListener('click',()=>{inv.forEach(m=>{m.seen='';m.added=false});store(cur,inv);render();toast('Scan marks cleared')});
+window.addEventListener('hashchange',route);
+route();
+}
+</script>
+</body>
+</html>
