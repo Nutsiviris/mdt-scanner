@@ -45,17 +45,19 @@ tr.seen td{background:#e7f5ec}tr.added td{background:#fff3dc}
 select{font-size:14px;padding:6px;border-radius:8px;border:1px solid var(--line);max-width:100%}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .card h2{margin:0 0 6px;font-size:18px;color:var(--navy)}
-#scanner{position:fixed;inset:0;background:#000;z-index:10;display:none;flex-direction:column}
+#scanner{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;background:var(--navy);z-index:10;display:none;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:none;padding-bottom:env(safe-area-inset-bottom)}
+body.scanning{overflow:hidden;position:fixed;width:100%}
 #scanner.on{display:flex}
-#vwrap{position:relative;flex:1;overflow:hidden}
+#vwrap{position:relative;flex:0 0 44%;overflow:hidden;background:#000}
 video{width:100%;height:100%;object-fit:cover}
-#frame{position:absolute;left:6%;right:6%;top:38%;height:24%;border:3px solid var(--gold);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);transition:border-color .15s}
+#frame{position:absolute;left:8%;right:8%;top:27%;height:46%;border:3px solid var(--gold);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);transition:border-color .15s}
 #frame.hit{border-color:#3ee07f}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
-#msg{background:var(--navy);color:#fff;padding:14px;font-size:17px;min-height:76px;border-top:4px solid var(--gold)}
+#msg{background:var(--navy);color:#fff;padding:12px 14px;font-size:17px;min-height:96px;border-top:4px solid var(--gold)}
 #msg .code{font:700 17px monospace;color:var(--gold);word-break:break-all}
 #count{color:#c9d5e3;font-size:13px}
-.sbar{display:flex;gap:10px;padding:10px;background:var(--navy)}.sbar button{flex:1}
+.sbar{display:flex;gap:10px;padding:4px 12px 10px;background:var(--navy)}.sbar button{flex:1;min-height:58px;font-size:20px;touch-action:manipulation}
+#spare{flex:1;background:var(--navy);border-top:1px solid rgba(201,162,39,.35)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 [hidden]{display:none!important}
@@ -104,6 +106,7 @@ video{width:100%;height:100%;object-fit:cover}
   <div id="vwrap"><video id="video" playsinline muted></video><div id="frame"></div><div id="flash"></div></div>
   <div id="msg">Starting camera…</div>
   <div class="sbar"><button class="ghost" id="torch" hidden>Light</button><button id="done">Done <span id="count"></span></button></div>
+  <div id="spare"></div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -325,7 +328,7 @@ function handle(raw){
 let stream,timer,detector,zx,track;
 async function startScan(){
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
-  sessionCount=0;$('count').textContent='';$('scanner').classList.add('on');$('msg').textContent='Starting camera…';
+  sessionCount=0;$('count').textContent='';$('scanner').classList.add('on');document.body.classList.add('scanning');$('msg').textContent='Starting camera…';
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
   catch(e){$('msg').textContent='Camera permission denied. Tap the lock icon by the address and allow Camera.';return}
   const v=$('video');v.srcObject=stream;await v.play();track=stream.getVideoTracks()[0];
@@ -336,17 +339,24 @@ async function startScan(){
   $('msg').textContent='Ready. Hover over a barcode.';loop();
 }
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+// on-screen gold box -> matching area of the camera picture
+function frameInVideo(v){const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return null;
+  const W=$('vwrap').getBoundingClientRect(),F=$('frame').getBoundingClientRect();
+  const k=Math.max(W.width/w,W.height/h),ox=(W.width-w*k)/2,oy=(W.height-h*k)/2;
+  const x=Math.max(0,(F.left-W.left-ox)/k),y=Math.max(0,(F.top-W.top-oy)/k);
+  return{x,y,w:Math.min(w-x,F.width/k),h:Math.min(h-y,F.height/k)}}
 async function loop(){
   if(!stream)return;const v=$('video');
   try{if(v.readyState>=2){
-    if(detector){for(const b of await detector.detect(v))handle(b.rawValue)}
-    else{const w=v.videoWidth,h=v.videoHeight,ch=Math.round(h*.3);cv.width=w;cv.height=ch;cx.drawImage(v,0,Math.round(h*.35),w,ch,0,0,w,ch);
+    const r=frameInVideo(v);
+    if(detector){for(const b of await detector.detect(v)){const bb=b.boundingBox,mx=bb.x+bb.width/2,my=bb.y+bb.height/2;if(!r||(mx>=r.x&&mx<=r.x+r.w&&my>=r.y&&my<=r.y+r.h))handle(b.rawValue)}}
+    else{const c=r||{x:0,y:0,w:v.videoWidth,h:v.videoHeight};cv.width=Math.round(c.w);cv.height=Math.round(c.h);cx.drawImage(v,c.x,c.y,c.w,c.h,0,0,cv.width,cv.height);
       try{handle(zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText())}catch(e){}}
   }}catch(e){}
   timer=setTimeout(loop,150);
 }
 let torchOn=false;
-function stopScan(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
+function stopScan(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on');document.body.classList.remove('scanning')}
 
 /* ================= settings ================= */
 async function saveSettings(){
