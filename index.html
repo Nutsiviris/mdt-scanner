@@ -45,19 +45,26 @@ tr.seen td{background:#e7f5ec}tr.added td{background:#fff3dc}
 select{font-size:14px;padding:6px;border-radius:8px;border:1px solid var(--line);max-width:100%}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .card h2{margin:0 0 6px;font-size:18px;color:var(--navy)}
-#scanner{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;background:var(--navy);z-index:10;display:none;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:none;padding-bottom:env(safe-area-inset-bottom)}
-body.scanning{overflow:hidden;position:fixed;width:100%}
+#scanner{position:fixed;inset:0;background:#000;z-index:10;display:none;flex-direction:column}
 #scanner.on{display:flex}
-#vwrap{position:relative;flex:0 0 44%;overflow:hidden;background:#000}
+#vwrap{position:relative;flex:1;overflow:hidden}
 video{width:100%;height:100%;object-fit:cover}
-#frame{position:absolute;left:8%;right:8%;top:27%;height:46%;border:3px solid var(--gold);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);transition:border-color .15s}
+#frame{position:absolute;left:6%;right:6%;top:38%;height:24%;border:3px solid var(--gold);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);transition:border-color .15s}
 #frame.hit{border-color:#3ee07f}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
-#msg{background:var(--navy);color:#fff;padding:12px 14px;font-size:17px;min-height:96px;border-top:4px solid var(--gold)}
+#msg{background:var(--navy);color:#fff;padding:14px;font-size:17px;min-height:76px;border-top:4px solid var(--gold)}
 #msg .code{font:700 17px monospace;color:var(--gold);word-break:break-all}
 #count{color:#c9d5e3;font-size:13px}
-.sbar{display:flex;gap:10px;padding:4px 12px 10px;background:var(--navy)}.sbar button{flex:1;min-height:58px;font-size:20px;touch-action:manipulation}
-#spare{flex:1;background:var(--navy);border-top:1px solid rgba(201,162,39,.35)}
+.sbar{display:flex;gap:10px;padding:8px 10px;background:var(--navy)}.sbar button{flex:1;min-height:46px}
+.sbar2{padding-top:0}.sbar2 button{background:var(--gold);color:var(--navy);border-color:var(--gold)}
+#msg{min-height:0!important;padding:10px 14px!important;font-size:15px!important}
+#batch{background:#0e2d52;color:#fff;max-height:28vh;overflow-y:auto}
+.bhead{display:flex;justify-content:space-between;gap:8px;padding:6px 14px;font-size:13px;color:#c9d5e3;position:sticky;top:0;background:#0e2d52}.bhead b{color:var(--gold);font-size:15px}
+#blist{list-style:none;margin:0;padding:0 10px 6px}
+#blist li{display:flex;align-items:center;gap:8px;padding:6px 4px;border-top:1px solid #22466f;font-size:14px}
+#blist li .n{font:700 13px monospace;flex:1;word-break:break-all}#blist li .k{font-size:12px;color:#c9d5e3}
+#blist li .ic{width:22px;text-align:center}#blist li button{min-height:34px;padding:2px 10px;font-size:14px;background:transparent;border:1px solid #4b6b93;color:#fff}
+.vtools{position:absolute;top:10px;right:10px;display:flex;gap:8px}.vtools button{background:rgba(255,255,255,.9)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 [hidden]{display:none!important}
@@ -90,7 +97,8 @@ video{width:100%;height:100%;object-fit:cover}
     <div class="acts">
       <button class="big" id="scanBtn">📷 Scan</button>
       <button class="wide" id="saveBtn">Update Excel sheet</button>
-      <button class="ghost small" id="dlBtn" style="grid-column:1/-1">Download copy</button>
+      <button class="ghost small" id="reloadBtn">Reload from GitHub</button>
+      <button class="ghost small" id="dlBtn">Download copy</button>
     </div>
     <input type="file" id="xfile" accept=".xlsx" hidden>
     <div class="sum" id="sum"></div>
@@ -102,10 +110,12 @@ video{width:100%;height:100%;object-fit:cover}
 </main>
 
 <div id="scanner">
-  <div id="vwrap"><video id="video" playsinline muted></video><div id="frame"></div><div id="flash"></div></div>
+  <div id="vwrap"><video id="video" playsinline muted></video><div id="frame"></div><div id="flash"></div>
+    <div class="vtools"><button class="ghost small" id="zoom" hidden>Zoom 1×</button><button class="ghost small" id="torch" hidden>Light</button></div></div>
   <div id="msg">Starting camera…</div>
-  <div class="sbar"><button class="ghost" id="torch" hidden>Light</button><button id="done">Done <span id="count"></span></button></div>
-  <div id="spare"></div>
+  <div id="batch"><div class="bhead"><b id="bcount">0 scanned</b><span>Keep moving to the next barcode</span></div><ul id="blist"></ul></div>
+  <div class="sbar"><button class="ghost" id="cancelScan">Cancel</button><button id="addList">Add to list</button></div>
+  <div class="sbar sbar2"><button id="addSave">Add &amp; Update Excel</button></div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -140,7 +150,7 @@ const cfg=()=>Object.assign({owner:'Nutsiviris',repo:'mdt-inventory',token:''},l
 const cellText=c=>{const v=c.value;if(v==null)return'';if(typeof v==='object'){if(v.richText)return v.richText.map(r=>r.text).join('');if('result' in v)return v.result==null?'':String(v.result);if(v.text)return String(v.text);if(v instanceof Date)return v.toLocaleDateString()}return String(v)};
 const b64FromBuf=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 const bufFromB64=b=>{const s=atob(b.replace(/\s/g,''));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
-const stamp=()=>{const d=new Date();return d.toLocaleDateString([], {month:'2-digit',day:'2-digit',year:'numeric'})+' '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})};
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');let h=d.getHours();const ap=h<12?'AM':'PM';h=h%12||12;return `${p(d.getMonth()+1)}/${p(d.getDate())}/${d.getFullYear()} ${h}:${p(d.getMinutes())} ${ap}`};
 
 /* ================= GitHub API ================= */
 async function gh(path,opt={}){
@@ -187,7 +197,7 @@ function parseWb(){
     s.cols.forEach(([k])=>{if(cols[k]!=null)m[k]=cellText(ws.getRow(r).getCell(cols[k])).trim()});
     m.sn=sn.toUpperCase();m.rail=/^y/i.test(m.rail||'');if(!m.status)m.status=s.statuses[0];
     if(cols.seen)m.lastSeen=cellText(ws.getRow(r).getCell(cols.seen)).trim();
-    items.push(m);lastData=r;
+    if(!items.some(x=>x.sn===m.sn))items.push(m);lastData=r;
   }
   if(!totalRow){for(let r=lastData+1;r<=Math.min(ws.rowCount,lastData+3);r++){ws.getRow(r).eachCell(c=>{if(/total/i.test(cellText(c)))totalRow=r})}}
   map={hdr,cols,lastCol,lastData,totalRow,numCol:0};hrow.eachCell((c,ci)=>{if(!map.numCol&&cellText(c).trim()==='#')map.numCol=ci});
@@ -229,7 +239,12 @@ function applyToWb(){
   if(cols.seen==null)addHeader('seen',SEEN_HDR);
   if(s.keys.includes('i1')){if(cols.i1==null)addHeader('i1','IMEI 1');if(cols.i2==null)addHeader('i2','IMEI 2')}
   const styleFrom=map.lastData>hdr?ws.getRow(map.lastData):null;
+  const seenSn=new Set();
   for(const m of inv){
+    if(seenSn.has(m.sn))continue;seenSn.add(m.sn);
+    if(!m.row){
+      const dupRow=findRowBySn(m.sn);if(dupRow){m.row=dupRow}
+    }
     if(!m.row){ // new item → new row
       let r;
       if(map.totalRow){ws.spliceRows(map.totalRow,0,[]);r=map.totalRow;map.totalRow++;fixTotal()}
@@ -247,6 +262,7 @@ function applyToWb(){
     row.commit&&row.commit();
   }
 }
+function findRowBySn(sn){if(!ws||!map)return 0;for(let r=map.hdr+1;r<=map.lastData;r++){if(cellText(ws.getRow(r).getCell(map.cols.sn)).trim().toUpperCase()===sn)return r}return 0}
 function fixTotal(){const tr=ws.getRow(map.totalRow);const L=ws.getColumn(map.cols.sn).letter;tr.eachCell(c=>{const v=c.value;if(v&&typeof v==='object'&&v.formula){let f=v.formula.replace(/([A-Z]+\$?)(\d+)(\))\s*$/,(a,col,n,p)=>col+(map.totalRow-1)+p);f=f.replace(/^COUNTA\((\$?)[A-Z]+(\$?\d+):(\$?)[A-Z]+(\$?\d+)\)$/i,(a,d1,r1,d2,r2)=>`COUNTA(${d1}${L}${r1}:${d2}${L}${r2})`);c.value={formula:f}}})}
 
 async function push(){
@@ -280,7 +296,8 @@ async function download(){
 }
 
 /* ================= render ================= */
-function markDirty(){ls.set('inv-'+cur,inv);ls.set('dirty-'+cur,true)}
+function dedupe(){const seen=new Set();inv=inv.filter(m=>{if(seen.has(m.sn))return false;seen.add(m.sn);return true})}
+function markDirty(){dedupe();ls.set('inv-'+cur,inv);ls.set('dirty-'+cur,true)}
 function render(){
   if(!cur)return;const s=SECTIONS[cur],q=$('q').value.trim().toUpperCase();
   const showCols=s.cols.filter(c=>c[0]!=='rail');
@@ -289,7 +306,7 @@ function render(){
   $('rows').innerHTML=inv.map((m,i)=>({m,i})).filter(({m})=>!q||s.cols.map(c=>m[c[0]]||'').join(' ').toUpperCase().includes(q)).map(({m,i})=>
    `<tr class="${m.added?'added':m.seen?'seen':''}"><td>${i+1}</td>${showCols.map(c=>{
      if(c[0]==='status')return `<td><select data-i="${i}">${[...new Set([m.status,...s.statuses].filter(Boolean))].map(x=>`<option${x===m.status?' selected':''}>${esc(x)}</option>`).join('')}</select></td>`;
-     if(c[0]==='sn')return `<td class="mono">${esc(m.sn)}<br>${m.rail?'<span class="tag t-r">RAIL PRIORITY</span>':''}${m.seen?`<span class="tag t-s">Scanned ${esc(m.seen)}</span>`:m.lastSeen?`<span class="tag">Last: ${esc(m.lastSeen)}</span>`:''}${m.added?'<span class="tag t-n">New</span>':''}</td>`;
+     if(c[0]==='sn')return `<td class="mono">${esc(m.sn)}${m.rail?'<br><span class="tag t-r">RAIL PRIORITY</span>':''}</td>`;
      return `<td class="im ${hm(c[0])}">${esc(m[c[0]])}</td>`}).join('')}</tr>`).join('');
   const cnt=x=>inv.filter(m=>m.status===x).length;
   const tiles=s.statuses.map(x=>[x,cnt(x)]).concat(inv.some(m=>m.rail)?[["Rail Priority",inv.filter(m=>m.rail).length]]:[]).concat([["Total",inv.length]]);
@@ -306,56 +323,74 @@ function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioCon
   const f=$('flash');f.style.opacity=.6;setTimeout(()=>f.style.opacity=0,120);
   const fr=$('frame');fr.classList.add('hit');setTimeout(()=>fr.classList.remove('hit'),500)}
 
-/* ================= scan handling ================= */
-let lastCode='',lastAt=0,lastNew=-1,lastNewAt=0,sessionCount=0;
+/* ================= scan handling (batch) ================= */
+let lastCode='',lastAt=0,batch=[];
+function findInv(code){const s=SECTIONS[cur];return inv.findIndex(m=>s.keys.some(k=>m[k]&&m[k].toUpperCase()===code))}
 function handle(raw){
   const s=SECTIONS[cur];const code=String(raw).trim().toUpperCase().replace(/^(S\/N:?|SN:?|IMEI:?)\s*/,'');
-  const t=Date.now();if(code===lastCode&&t-lastAt<3000)return;lastCode=code;lastAt=t;
-  const kind=s.classify(code);let msg,ok=true;
-  const i=inv.findIndex(m=>s.keys.some(k=>m[k]&&m[k].toUpperCase()===code));
-  if(i>=0){inv[i].seen=stamp();msg=`✔ Found #${i+1} · ${inv[i].sn} · ${inv[i].status}${inv[i].rail?' · RAIL PRIORITY':''}`}
-  else if(kind==='sn'){inv.push({sn:code,status:s.statuses[0],seen:stamp(),added:true,row:0});lastNew=inv.length-1;lastNewAt=t;
-    msg=`➕ New item added as #${inv.length}`+(s.keys.includes('i1')?'. Scan its IMEIs next.':'')}
-  else if(kind==='imei'&&lastNew>=0&&t-lastNewAt<90000&&(!inv[lastNew].i1||!inv[lastNew].i2)){const m=inv[lastNew];if(!m.i1)m.i1=code;else m.i2=code;msg=`➕ IMEI added to ${m.sn}`}
-  else if(kind==='imei'){ok=false;msg='IMEI not on list. Scan the S/N barcode first.'}
-  else{ok=false;msg='Not a recognized barcode for this section'}
-  beep(ok);if(ok){sessionCount++;markDirty()}
-  render();$('msg').innerHTML=`${esc(msg)}<br><span class="code">${esc(code)}</span>`;$('count').textContent=sessionCount?`(${sessionCount})`:'';
+  const t=Date.now();if(code===lastCode&&t-lastAt<2500)return;lastCode=code;lastAt=t;
+  // already in this batch (any of its barcodes)? ignore quietly
+  if(batch.some(b=>b.codes.includes(code)))return;
+  const kind=s.classify(code);const i=findInv(code);
+  if(i>=0){
+    const m=inv[i];
+    if(batch.some(b=>b.idx===i)){const b=batch.find(b=>b.idx===i);b.codes.push(code);return} // other barcode of same item
+    batch.unshift({type:'found',idx:i,sn:m.sn,codes:[code],note:`#${i+1} · ${m.status}${m.rail?' · RAIL':''}`});
+    beep(true);show(`✔ Found #${i+1} · ${m.sn}${m.rail?' · RAIL PRIORITY':''}`,code);
+  }else if(kind==='sn'){
+    batch.unshift({type:'new',sn:code,codes:[code],i1:'',i2:'',at:t,note:'New'+(s.keys.includes('i1')?' · scan its IMEIs':'')});
+    beep(true);show('➕ New item. '+(s.keys.includes('i1')?'Scan its IMEIs, or move to the next modem.':'Move to the next one.'),code);
+  }else if(kind==='imei'){
+    const nb=batch.find(b=>b.type==='new'&&t-b.at<90000&&(!b.i1||!b.i2));
+    if(nb){if(!nb.i1)nb.i1=code;else nb.i2=code;nb.codes.push(code);nb.note=`New · IMEI ${nb.i2?'1 & 2':'1'} added`;beep(true);show(`➕ IMEI added to ${nb.sn}`,code)}
+    else return; // stray IMEI from a label: ignore quietly
+  }else{return}
+  drawBatch();
+}
+function show(msg,code){$('msg').innerHTML=`${esc(msg)}<br><span class="code">${esc(code)}</span>`}
+function drawBatch(){
+  const nNew=batch.filter(b=>b.type==='new').length;
+  $('bcount').textContent=`${batch.length} scanned${nNew?` · ${nNew} new`:''}`;
+  $('blist').innerHTML=batch.map((b,j)=>`<li><span class="ic">${b.type==='new'?'➕':'✔'}</span><span><span class="n">${esc(b.sn)}</span><br><span class="k">${esc(b.note)}</span></span><span style="flex:1"></span><button data-j="${j}" aria-label="Remove">✕</button></li>`).join('');
+  $('addList').textContent=batch.length?`Add ${batch.length} to list`:'Add to list';
+  $('addList').disabled=$('addSave').disabled=!batch.length;
+}
+function applyBatch(){
+  const s=SECTIONS[cur];const when=stamp();let n=0;
+  for(const b of batch.slice().reverse()){
+    if(b.type==='found'){inv[b.idx].seen=when;n++}
+    else{const ex=findInv(b.sn);if(ex>=0){inv[ex].seen=when;if(b.i1&&!inv[ex].i1)inv[ex].i1=b.i1;if(b.i2&&!inv[ex].i2)inv[ex].i2=b.i2}
+      else inv.push({sn:b.sn,i1:b.i1,i2:b.i2,status:s.statuses[0],seen:when,added:true,row:0});n++}
+  }
+  batch=[];if(n)markDirty();render();return n;
 }
 
 /* ================= camera ================= */
 let stream,timer,detector,zx,track;
 async function startScan(){
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
-  sessionCount=0;$('count').textContent='';$('scanner').classList.add('on');document.body.classList.add('scanning');$('msg').textContent='Starting camera…';
+  batch=[];drawBatch();$('scanner').classList.add('on');$('msg').textContent='Starting camera…';
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
   catch(e){$('msg').textContent='Camera permission denied. Tap the lock icon by the address and allow Camera.';return}
   const v=$('video');v.srcObject=stream;await v.play();track=stream.getVideoTracks()[0];
-  try{const cap=track.getCapabilities?track.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]});$('torch').hidden=!cap.torch}catch(e){}
+  try{const cap=track.getCapabilities?track.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]});$('torch').hidden=!cap.torch;zoomCap=cap.zoom||null;$('zoom').hidden=!zoomCap;zoomLvl=1;$('zoom').textContent='Zoom 1×'}catch(e){}
   if(!detector&&'BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','qr_code','data_matrix'].filter(x=>f.includes(x))})}catch(e){detector=null}}
   if(!detector&&!zx&&window.ZXing){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.QR_CODE]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}
   if(!detector&&!zx){$('msg').textContent='Barcode reader could not load. Check internet.';return}
   $('msg').textContent='Ready. Hover over a barcode.';loop();
 }
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
-// on-screen gold box -> matching area of the camera picture
-function frameInVideo(v){const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return null;
-  const W=$('vwrap').getBoundingClientRect(),F=$('frame').getBoundingClientRect();
-  const k=Math.max(W.width/w,W.height/h),ox=(W.width-w*k)/2,oy=(W.height-h*k)/2;
-  const x=Math.max(0,(F.left-W.left-ox)/k),y=Math.max(0,(F.top-W.top-oy)/k);
-  return{x,y,w:Math.min(w-x,F.width/k),h:Math.min(h-y,F.height/k)}}
 async function loop(){
   if(!stream)return;const v=$('video');
   try{if(v.readyState>=2){
-    const r=frameInVideo(v);
-    if(detector){for(const b of await detector.detect(v)){const bb=b.boundingBox,mx=bb.x+bb.width/2,my=bb.y+bb.height/2;if(!r||(mx>=r.x&&mx<=r.x+r.w&&my>=r.y&&my<=r.y+r.h))handle(b.rawValue)}}
-    else{const c=r||{x:0,y:0,w:v.videoWidth,h:v.videoHeight};cv.width=Math.round(c.w);cv.height=Math.round(c.h);cx.drawImage(v,c.x,c.y,c.w,c.h,0,0,cv.width,cv.height);
+    if(detector){for(const b of await detector.detect(v))handle(b.rawValue)}
+    else{const w=v.videoWidth,h=v.videoHeight,ch=Math.round(h*.3);cv.width=w;cv.height=ch;cx.drawImage(v,0,Math.round(h*.35),w,ch,0,0,w,ch);
       try{handle(zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText())}catch(e){}}
   }}catch(e){}
   timer=setTimeout(loop,150);
 }
-let torchOn=false;
-function stopScan(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on');document.body.classList.remove('scanning')}
+let torchOn=false,zoomCap=null,zoomLvl=1;
+function stopScan(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
 
 /* ================= settings ================= */
 async function saveSettings(){
@@ -374,11 +409,17 @@ $('gear').addEventListener('click',()=>{location.hash='setup'});
 $('sSave').addEventListener('click',saveSettings);
 $('sClear').addEventListener('click',()=>{const c=cfg();c.token='';ls.set('gh',c);$('sToken').value='';$('sResult').textContent='Token removed from this phone.'});
 $('scanBtn').addEventListener('click',startScan);
-$('done').addEventListener('click',()=>{stopScan();if(sessionCount)toast(`${sessionCount} scanned. Tap "Update Excel sheet" to save.`)});
+$('cancelScan').addEventListener('click',()=>{const n=batch.length;stopScan();batch=[];if(n)toast(`${n} scans discarded`)});
+$('addList').addEventListener('click',()=>{stopScan();const n=applyBatch();toast(`${n} added to the list. Tap "Update Excel sheet" to save.`,3000)});
+$('addSave').addEventListener('click',async()=>{stopScan();const n=applyBatch();toast(`${n} added. Saving to Excel…`);await push()});
+$('blist').addEventListener('click',e=>{const b=e.target.closest('button[data-j]');if(!b)return;batch.splice(+b.dataset.j,1);lastCode='';drawBatch()});
+$('zoom').addEventListener('click',()=>{if(!zoomCap)return;const steps=[1,2,3].filter(z=>z<=zoomCap.max);zoomLvl=steps[(steps.indexOf(zoomLvl)+1)%steps.length]||1;try{track.applyConstraints({advanced:[{zoom:Math.max(zoomCap.min,zoomLvl)}]})}catch(e){}$('zoom').textContent=`Zoom ${zoomLvl}×`});
 $('torch').addEventListener('click',()=>{torchOn=!torchOn;try{track.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){}});
 $('saveBtn').addEventListener('click',push);
+$('reloadBtn').addEventListener('click',()=>{if(ls.get('dirty-'+cur,false)&&!confirmDrop())return;ls.set('dirty-'+cur,false);pull()});
+let dropArmed=0;function confirmDrop(){if(Date.now()-dropArmed<4000)return true;dropArmed=Date.now();toast('Unsaved scans will be lost. Tap Reload again to confirm.',4000);return false}
 $('dlBtn').addEventListener('click',download);
-$('loadBtn').addEventListener('click',()=>{if(ls.get('dirty-'+cur,false)){toast('Save your scans first: tap "Update Excel sheet".',4000);return}$('xfile').click()});
+$('loadBtn').addEventListener('click',()=>$('xfile').click());
 $('xfile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());inv=parseWb();remote={path:f.name,sha:null};
     if(cfg().token){try{const p=await findFile(SECTIONS[cur]);if(p){const g=await gh('/contents/'+pathEnc(p));remote={path:p,sha:g.sha}}}catch(_){}}
