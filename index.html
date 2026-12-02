@@ -90,8 +90,7 @@ video{width:100%;height:100%;object-fit:cover}
     <div class="acts">
       <button class="big" id="scanBtn">📷 Scan</button>
       <button class="wide" id="saveBtn">Update Excel sheet</button>
-      <button class="ghost small" id="reloadBtn">Reload from GitHub</button>
-      <button class="ghost small" id="dlBtn">Download copy</button>
+      <button class="ghost small" id="dlBtn" style="grid-column:1/-1">Download copy</button>
     </div>
     <input type="file" id="xfile" accept=".xlsx" hidden>
     <div class="sum" id="sum"></div>
@@ -378,10 +377,8 @@ $('scanBtn').addEventListener('click',startScan);
 $('done').addEventListener('click',()=>{stopScan();if(sessionCount)toast(`${sessionCount} scanned. Tap "Update Excel sheet" to save.`)});
 $('torch').addEventListener('click',()=>{torchOn=!torchOn;try{track.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){}});
 $('saveBtn').addEventListener('click',push);
-$('reloadBtn').addEventListener('click',()=>{if(ls.get('dirty-'+cur,false)&&!confirmDrop())return;ls.set('dirty-'+cur,false);pull()});
-let dropArmed=0;function confirmDrop(){if(Date.now()-dropArmed<4000)return true;dropArmed=Date.now();toast('Unsaved scans will be lost. Tap Reload again to confirm.',4000);return false}
 $('dlBtn').addEventListener('click',download);
-$('loadBtn').addEventListener('click',()=>$('xfile').click());
+$('loadBtn').addEventListener('click',()=>{if(ls.get('dirty-'+cur,false)){toast('Save your scans first: tap "Update Excel sheet".',4000);return}$('xfile').click()});
 $('xfile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());inv=parseWb();remote={path:f.name,sha:null};
     if(cfg().token){try{const p=await findFile(SECTIONS[cur]);if(p){const g=await gh('/contents/'+pathEnc(p));remote={path:p,sha:g.sha}}}catch(_){}}
