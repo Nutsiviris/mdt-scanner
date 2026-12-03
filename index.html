@@ -336,18 +336,18 @@ function handle(raw){
     const m=inv[i];
     if(batch.some(b=>b.idx===i)){const b=batch.find(b=>b.idx===i);b.codes.push(code);return} // other barcode of same item
     batch.unshift({type:'found',idx:i,sn:m.sn,codes:[code],note:`#${i+1} · ${m.status}${m.rail?' · RAIL':''}`});
-    beep(true);show(`✔ Found #${i+1} · ${m.sn}${m.rail?' · RAIL PRIORITY':''}`,code);
+    beep(true);showMsg(`✔ Found #${i+1} · ${m.sn}${m.rail?' · RAIL PRIORITY':''}`,code);
   }else if(kind==='sn'){
     batch.unshift({type:'new',sn:code,codes:[code],i1:'',i2:'',at:t,note:'New'+(s.keys.includes('i1')?' · scan its IMEIs':'')});
-    beep(true);show('➕ New item. '+(s.keys.includes('i1')?'Scan its IMEIs, or move to the next modem.':'Move to the next one.'),code);
+    beep(true);showMsg('➕ New item. '+(s.keys.includes('i1')?'Scan its IMEIs, or move to the next modem.':'Move to the next one.'),code);
   }else if(kind==='imei'){
     const nb=batch.find(b=>b.type==='new'&&t-b.at<90000&&(!b.i1||!b.i2));
-    if(nb){if(!nb.i1)nb.i1=code;else nb.i2=code;nb.codes.push(code);nb.note=`New · IMEI ${nb.i2?'1 & 2':'1'} added`;beep(true);show(`➕ IMEI added to ${nb.sn}`,code)}
+    if(nb){if(!nb.i1)nb.i1=code;else nb.i2=code;nb.codes.push(code);nb.note=`New · IMEI ${nb.i2?'1 & 2':'1'} added`;beep(true);showMsg(`➕ IMEI added to ${nb.sn}`,code)}
     else return; // stray IMEI from a label: ignore quietly
   }else{return}
   drawBatch();
 }
-function show(msg,code){$('msg').innerHTML=`${esc(msg)}<br><span class="code">${esc(code)}</span>`}
+function showMsg(msg,code){$('msg').innerHTML=`${esc(msg)}<br><span class="code">${esc(code)}</span>`}
 function drawBatch(){
   const nNew=batch.filter(b=>b.type==='new').length;
   $('bcount').textContent=`${batch.length} scanned${nNew?` · ${nNew} new`:''}`;
