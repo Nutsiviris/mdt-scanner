@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MDT Field Scanner</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0b2545">
+<style>
+:root{--navy:#0b2545;--gold:#c9a227;--bg:#f4f5f7;--card:#fff;--ink:#14202e;--mute:#5a6878;--line:#d9dee5;--ok:#1d7a46;--new:#b26a00;--bad:#b42318}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Arial,Helvetica,sans-serif}
+header{background:var(--navy);color:#fff;padding:16px;border-bottom:4px solid var(--gold);display:flex;align-items:center;gap:12px}
+header h1{margin:0;font-size:22px}header p{margin:2px 0 0;color:#c9d5e3;font-size:13px}
+header .sp{flex:1}
+#back,#gear{background:none;border:0;color:var(--gold);font:700 26px Arial;padding:0 6px;min-height:44px;cursor:pointer}
+main{max-width:900px;margin:0 auto;padding:14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:var(--navy);border:3px solid var(--gold);border-radius:14px;padding:22px 14px;text-align:center;cursor:pointer;font:700 20px Arial;color:#fff;min-height:130px;display:flex;flex-direction:column;justify-content:center;gap:8px;box-shadow:0 4px 10px rgba(11,37,69,.35)}
+.tile small{font:400 13px Arial;color:var(--gold)}
+.tile:active{background:#163a66;transform:scale(.98)}
+button{font:700 16px Arial;border-radius:12px;padding:12px;min-height:50px;border:2px solid var(--gold);background:var(--navy);color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:var(--navy);border-color:var(--line)}
+button.small{min-height:40px;padding:8px 12px;font-size:14px}
+button:disabled{opacity:.5}
+button:focus-visible,.tile:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.acts .big{grid-column:1/-1;font-size:20px;min-height:62px}
+.acts .wide{grid-column:1/-1}
+.conn{display:flex;align-items:center;gap:8px;font-size:14px;padding:10px 12px;border-radius:10px;margin-bottom:10px;background:var(--card);border:1px solid var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--mute)}
+.conn.ok .dot{background:var(--ok)}.conn.warn .dot{background:var(--new)}.conn.err .dot{background:var(--bad)}
+.dirty{background:#fff3dc;border:1px solid #f0c36d;color:#6b4a00;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:12px 0}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+.sum b{display:block;font-size:22px;color:var(--navy)}.sum small{font-size:12px;color:var(--mute)}
+.info{font-size:14px;color:var(--mute);margin:8px 0}
+input[type=search],input[type=text],input[type=password]{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+label{display:block;font-weight:700;font-size:14px;margin:8px 0 4px}
+table{width:100%;border-collapse:collapse;background:var(--card);font-size:14px}
+th{background:var(--navy);color:#fff;text-align:left;padding:8px;border-bottom:3px solid var(--gold)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.mono{font:700 13px monospace;word-break:break-all}td.im{font:12px monospace;color:var(--mute)}
+tr.seen td{background:#e7f5ec}tr.added td{background:#fff3dc}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;margin:3px 3px 0 0}
+.t-s{background:#d1f2dd;color:var(--ok)}.t-n{background:#ffe2b3;color:var(--new)}.t-r{background:var(--gold);color:var(--navy);font-weight:700}
+select{font-size:14px;padding:6px;border-radius:8px;border:1px solid var(--line);max-width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{margin:0 0 6px;font-size:18px;color:var(--navy)}
+#scanner{position:fixed;inset:0;background:#000;z-index:10;display:none;flex-direction:column}
+#scanner.on{display:flex}
+#vwrap{position:relative;flex:1;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover}
+#frame{position:absolute;left:6%;right:6%;top:38%;height:24%;border:3px solid var(--gold);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);transition:border-color .15s}
+#frame.hit{border-color:#3ee07f}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#msg{background:var(--navy);color:#fff;padding:14px;font-size:17px;min-height:76px;border-top:4px solid var(--gold)}
+#msg .code{font:700 17px monospace;color:var(--gold);word-break:break-all}
+#count{color:#c9d5e3;font-size:13px}
+.sbar{display:flex;gap:10px;padding:8px 10px;background:var(--navy)}.sbar button{flex:1;min-height:46px}
+.sbar2{padding-top:0}.sbar2 button{background:var(--gold);color:var(--navy);border-color:var(--gold)}
+#msg{min-height:0!important;padding:10px 14px!important;font-size:15px!important}
+#batch{background:#0e2d52;color:#fff;max-height:28vh;overflow-y:auto}
+.bhead{display:flex;justify-content:space-between;gap:8px;padding:6px 14px;font-size:13px;color:#c9d5e3;position:sticky;top:0;background:#0e2d52}.bhead b{color:var(--gold);font-size:15px}
+#blist{list-style:none;margin:0;padding:0 10px 6px}
+#blist li{display:flex;align-items:center;gap:8px;padding:6px 4px;border-top:1px solid #22466f;font-size:14px}
+#blist li .n{font:700 13px monospace;flex:1;word-break:break-all}#blist li .k{font-size:12px;color:#c9d5e3}
+#blist li .ic{width:22px;text-align:center}#blist li button{min-height:34px;padding:2px 10px;font-size:14px;background:transparent;border:1px solid #4b6b93;color:#fff}
+.vtools{position:absolute;top:10px;right:10px;display:flex;gap:8px}.vtools button{background:rgba(255,255,255,.9)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
+.more{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.more summary{font-weight:700;color:var(--mute);cursor:pointer;min-height:30px}
+[hidden]{display:none!important}
+@media(max-width:600px){th.hm,td.hm{display:none}}
+</style>
+</head>
+<body>
+<header><button id="back" hidden aria-label="Back">‹</button><div><h1 id="title">MDT Field Scanner</h1><p id="sub">Field Engineering &amp; Systems Maintenance</p></div><span class="sp"></span><button id="gear" aria-label="Settings">⚙</button></header>
+<main>
+  <section id="home">
+    <div class="conn" id="homeConn"><span class="dot"></span><span></span></div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section id="settings" hidden>
+    <div class="card">
+      <h2>GitHub connection</h2>
+      <p class="info">Your Excel sheets live in a private repository. The scanner opens them and saves scans back into them.</p>
+      <label for="sOwner">GitHub username</label><input type="text" id="sOwner" autocomplete="off" autocapitalize="off">
+      <label for="sRepo">Private repository for the Excel sheets</label><input type="text" id="sRepo" autocomplete="off" autocapitalize="off">
+      <label for="sToken">Access token</label><input type="password" id="sToken" autocomplete="off" placeholder="github_pat_…">
+      <div class="acts"><button id="sSave">Save &amp; test</button><button class="ghost" id="sClear">Remove token</button></div>
+      <div class="info" id="sResult"></div>
+    </div>
+  </section>
+
+  <section id="sec" hidden>
+    <div class="conn" id="conn"><span class="dot"></span><span></span></div>
+    <div class="dirty" id="dirty" hidden></div>
+    <div class="acts">
+      <button class="big" id="scanBtn">📷 Scan</button>
+      <button class="wide" id="saveBtn">Update Excel sheet</button>
+      <button class="wide mail" id="mailBtn">📧 Send email</button>
+      <button class="ghost small wide" id="dlBtn">Download copy</button>
+    </div>
+    <input type="file" id="xfile" accept=".xlsx" hidden>
+    <div class="sum" id="sum"></div>
+    <div class="info" id="info"></div>
+    <input type="search" id="q" placeholder="Search">
+    <table><thead id="thead"></thead><tbody id="rows"></tbody></table>
+    <details class="more"><summary>More options</summary>
+      <p class="info">These change your list. Each one asks you to tap twice.</p>
+      <p class="info"><button class="ghost small" id="clearSeen">Clear scan marks</button> <button class="ghost small" id="loadBtn">Load from phone file</button></p>
+    </details>
+  </section>
+</main>
+
+<div id="scanner">
+  <div id="vwrap"><video id="video" playsinline muted></video><div id="frame"></div><div id="flash"></div>
+    <div class="vtools"><button class="ghost small" id="zoom" hidden>Zoom 1×</button><button class="ghost small" id="torch" hidden>Light</button></div></div>
+  <div id="msg">Starting camera…</div>
+  <div id="batch"><div class="bhead"><b id="bcount">0 scanned</b><span>Keep moving to the next barcode</span></div><ul id="blist"></ul></div>
+  <div class="sbar"><button class="ghost" id="cancelScan">Cancel</button><button id="addList">Add to list</button></div>
+  <div class="sbar sbar2"><button id="addSave">Add &amp; Update Excel</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+{
+/* ================= sections ================= */
+const SECTIONS={
+  modems:{name:"Modems",blurb:"Spare modem inventory",match:/modem/i,newFile:"MDT_Spare_Modem_Inventory.xlsx",
+    cols:[["sn","Serial Number",/serial|s\/n/i],["i1","IMEI 1",/imei\s*1/i],["i2","IMEI 2",/imei\s*2/i],["status","Status",/^status/i],["rail","Rail Priority",/rail/i]],
+    statuses:["In Stock","Programmed – Ready","Installed","Faulty – Returned to ITD"],keys:["sn","i1","i2"],
+    classify:c=>/^ND[0-9A-Z]{10,}$/.test(c)?"sn":/^\d{15}$/.test(c)?"imei":null},
+  radios:{name:"Radios",blurb:"M7300 GPS & portable radios",match:/radio/i,newFile:"MDT_Radio_Inventory.xlsx",
+    cols:[["sn","Serial Number",/serial|s\/n/i],["dc","DC Number",/dc\s*(number|#|no)/i],["model","Radio Type",/type|model/i],["status","Status",/^status/i]],
+    statuses:["In Service","Spare","Out for Repair"],keys:["sn","dc"],classify:c=>c.length>=5?"sn":null},
+  signs:{name:"Destination Signs",blurb:"Signs & controllers",match:/sign/i,newFile:"MDT_Destination_Sign_Inventory.xlsx",
+    cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
+    statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
+  clever:{name:"Clever Devices",blurb:"CAD/AVL & onboard units",match:/clever/i,newFile:"MDT_Clever_Devices_Inventory.xlsx",
+    cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
+    statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null}
+};
+const SEEN_HDR="Last Scanned";
+
+/* ================= helpers ================= */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=(m,ms)=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms||2400)};
+const ls={get(k,d){try{const v=localStorage.getItem('mdtfs-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mdtfs-'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('mdtfs-'+k)}catch(e){}}};
+const cfg=()=>Object.assign({owner:'Nutsiviris',repo:'mdt-inventory',token:''},ls.get('gh',{}));
+const cellText=c=>{const v=c.value;if(v==null)return'';if(typeof v==='object'){if(v.richText)return v.richText.map(r=>r.text).join('');if('result' in v)return v.result==null?'':String(v.result);if(v.text)return String(v.text);if(v instanceof Date)return v.toLocaleDateString()}return String(v)};
+const b64FromBuf=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const bufFromB64=b=>{const s=atob(b.replace(/\s/g,''));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');let h=d.getHours();const ap=h<12?'AM':'PM';h=h%12||12;return `${p(d.getMonth()+1)}/${p(d.getDate())}/${d.getFullYear()} ${h}:${p(d.getMinutes())} ${ap}`};
+
+/* ================= GitHub API ================= */
+async function gh(path,opt={}){
+  const c=cfg();if(!c.token)throw new Error('No token');
+  const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}${path}`,Object.assign({},opt,{headers:Object.assign({'Authorization':'Bearer '+c.token,'Accept':'application/vnd.github+json'},opt.headers||{})}));
+  if(!r.ok){const t=await r.text();const e=new Error(r.status+' '+t.slice(0,140));e.status=r.status;throw e}
+  return r.status===204?null:r.json();
+}
+const pathEnc=p=>p.split('/').map(encodeURIComponent).join('/');
+async function findFile(sec){const list=await gh('/contents/');const f=list.find(x=>x.type==='file'&&/\.xlsx$/i.test(x.name)&&sec.match.test(x.name));return f?f.path:null}
+
+/* ================= state ================= */
+let cur=null,inv=[],wb=null,ws=null,map=null,remote=null,lastCommit=''; // remote={path,sha}
+
+$('tiles').innerHTML=Object.entries(SECTIONS).map(([k,s])=>`<div class="tile" tabindex="0" data-k="${k}">${esc(s.name)}<small>${esc(s.blurb)}</small></div>`).join('');
+
+function setConn(el,cls,text){el.className='conn '+cls;el.lastElementChild.textContent=text}
+function homeConn(){const c=cfg();c.token?setConn($('homeConn'),'ok',`Connected to GitHub · ${c.owner}/${c.repo}`):setConn($('homeConn'),'warn','Not connected. Tap ⚙ to connect your Excel sheets.')}
+
+/* ================= views ================= */
+function show(v){['home','sec','settings'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
+async function openSec(k){
+  cur=k;const s=SECTIONS[k];show('sec');$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
+  wb=ws=map=remote=null;inv=ls.get('inv-'+k,[]);render();
+  if(cfg().token)await pull();else setConn($('conn'),'warn','Not connected to GitHub. Tap ⚙ on the home screen.');
+  const saved=ls.get('batch-'+k,[]);
+  if(cur===k&&saved.length){batch=saved;const n=applyBatch();if(n)toast(`↺ Recovered ${n} scan${n>1?'s':''} from last time. Tap "Update Excel sheet" to save.`,4500)}
+}
+function openSettings(){const c=cfg();$('sOwner').value=c.owner;$('sRepo').value=c.repo;$('sToken').value=c.token;$('sResult').textContent='';show('settings');$('title').textContent='Settings';$('sub').textContent='GitHub connection'}
+function home(){cur=null;show('home');$('title').textContent='MDT Field Scanner';$('sub').textContent='Field Engineering & Systems Maintenance';homeConn()}
+function route(){const h=location.hash.slice(1);if(SECTIONS[h])openSec(h);else if(h==='setup')openSettings();else home()}
+
+/* ================= workbook parse ================= */
+function parseWb(){
+  const s=SECTIONS[cur];ws=wb.worksheets[0];let hdr=0;
+  ws.eachRow((row,n)=>{if(hdr)return;row.eachCell(c=>{if(!hdr&&s.cols[0][2].test(cellText(c)))hdr=n})});
+  if(!hdr)throw new Error('No "Serial Number" header found');
+  const cols={};const hrow=ws.getRow(hdr);let lastCol=0;
+  hrow.eachCell((c,ci)=>{const t=cellText(c).trim();if(t)lastCol=Math.max(lastCol,ci);s.cols.forEach(([k,,re])=>{if(cols[k]==null&&re.test(t))cols[k]=ci});if(t===SEEN_HDR)cols.seen=ci});
+  const items=[];let lastData=hdr,totalRow=0;
+  for(let r=hdr+1;r<=ws.rowCount;r++){
+    const sn=cellText(ws.getRow(r).getCell(cols.sn)).trim();
+    if(!sn)continue;
+    if(/total/i.test(sn)){totalRow=r;break}
+    const m={row:r,seen:'',added:false};
+    s.cols.forEach(([k])=>{if(cols[k]!=null)m[k]=cellText(ws.getRow(r).getCell(cols[k])).trim()});
+    m.sn=sn.toUpperCase();m.rail=/^y/i.test(m.rail||'');if(!m.status)m.status=s.statuses[0];
+    if(cols.seen)m.lastSeen=cellText(ws.getRow(r).getCell(cols.seen)).trim();
+    if(!items.some(x=>x.sn===m.sn))items.push(m);lastData=r;
+  }
+  if(!totalRow){for(let r=lastData+1;r<=Math.min(ws.rowCount,lastData+3);r++){ws.getRow(r).eachCell(c=>{if(/total/i.test(cellText(c)))totalRow=r})}}
+  map={hdr,cols,lastCol,lastData,totalRow,numCol:0};hrow.eachCell((c,ci)=>{if(!map.numCol&&cellText(c).trim()==='#')map.numCol=ci});
+  return items;
+}
+function overlayLocal(items){
+  const local=ls.get('inv-'+cur,[]);const dirty=ls.get('dirty-'+cur,false);
+  if(!dirty)return items;
+  for(const l of local){const m=items.find(x=>x.sn===l.sn);if(m){m.status=l.status;m.seen=l.seen;if(l.i1&&!m.i1)m.i1=l.i1;if(l.i2&&!m.i2)m.i2=l.i2}else if(l.added){items.push(Object.assign({},l,{row:0}))}}
+  return items;
+}
+
+/* ================= pull / push ================= */
+async function pull(){
+  const s=SECTIONS[cur];setConn($('conn'),'','Opening Excel sheet from GitHub…');
+  try{
+    const path=await findFile(s);
+    if(!path){remote={path:s.newFile,sha:null};wb=null;setConn($('conn'),'warn',`No ${s.name} sheet in the repository yet. Scans will create ${s.newFile} when you tap Update.`);inv=overlayLocal(inv.filter(x=>x.added));render();return}
+    const f=await gh('/contents/'+pathEnc(path));
+    const buf=f.content&&f.encoding==='base64'?bufFromB64(f.content):bufFromB64((await gh('/git/blobs/'+f.sha)).content);
+    wb=new ExcelJS.Workbook();await wb.xlsx.load(buf);
+    inv=overlayLocal(parseWb());remote={path,sha:f.sha};
+    setConn($('conn'),'ok',`Connected · ${path}`);render();
+  }catch(e){setConn($('conn'),'err',e.status===401?'Token not accepted. Tap ‹ then ⚙ to fix.':e.status===404?'Repository not found. Check ⚙ settings.':'Could not open: '+e.message);render()}
+}
+function applyToWb(){
+  const s=SECTIONS[cur];
+  if(!wb){ // brand-new sheet
+    wb=new ExcelJS.Workbook();ws=wb.addWorksheet(s.name.slice(0,31));
+    const head=['#',...s.cols.map(c=>c[1]),SEEN_HDR];ws.addRow(head);
+    ws.getRow(1).eachCell(c=>{c.font={name:'Arial',bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B2545'}};c.border={bottom:{style:'medium',color:{argb:'FFC9A227'}}}});
+    head.forEach((h,i)=>ws.getColumn(i+1).width=i?Math.max(16,h.length+4):5);
+    map={hdr:1,cols:Object.fromEntries([...s.cols.map((c,i)=>[c[0],i+2]),['seen',head.length]]),lastCol:head.length,lastData:1,totalRow:0,numCol:1};
+    inv.forEach(m=>m.row=0);
+  }
+  const {cols,hdr}=map;const hrow=ws.getRow(hdr);
+  const addHeader=(key,title)=>{map.lastCol++;cols[key]=map.lastCol;const c=hrow.getCell(map.lastCol);const ref=hrow.getCell(map.lastCol-1);c.value=title;c.style=JSON.parse(JSON.stringify(ref.style||{}));ws.getColumn(map.lastCol).width=Math.max(16,title.length+4)};
+  if(cols.status==null)addHeader('status','Status');
+  if(cols.seen==null)addHeader('seen',SEEN_HDR);
+  if(s.keys.includes('i1')){if(cols.i1==null)addHeader('i1','IMEI 1');if(cols.i2==null)addHeader('i2','IMEI 2')}
+  const styleFrom=map.lastData>hdr?ws.getRow(map.lastData):null;
+  const seenSn=new Set();
+  for(const m of inv){
+    if(seenSn.has(m.sn))continue;seenSn.add(m.sn);
+    if(!m.row){
+      const dupRow=findRowBySn(m.sn);if(dupRow){m.row=dupRow}
+    }
+    if(!m.row){ // new item → new row
+      let r;
+      if(map.totalRow){ws.spliceRows(map.totalRow,0,[]);r=map.totalRow;map.totalRow++;fixTotal()}
+      else{r=map.lastData+1}
+      map.lastData=Math.max(map.lastData,r);m.row=r;
+      if(styleFrom)for(let ci=1;ci<=map.lastCol;ci++){const src=styleFrom.getCell(ci).style;if(src)ws.getRow(r).getCell(ci).style=JSON.parse(JSON.stringify(src))}
+      if(map.numCol){const prev=Number(cellText(ws.getRow(r-1).getCell(map.numCol)))||0;ws.getRow(r).getCell(map.numCol).value=prev+1}
+    }
+    const row=ws.getRow(m.row);
+    const put=(k,v)=>{if(cols[k]!=null&&v!=null&&v!=='')row.getCell(cols[k]).value=v};
+    put('sn',m.sn);put('i1',m.i1);put('i2',m.i2);put('dc',m.dc);put('model',m.model);put('part',m.part);
+    if(cols.status!=null)row.getCell(cols.status).value=m.status;
+    if(m.seen)row.getCell(cols.seen).value=m.seen;
+    if(cols.rail!=null&&m.rail)row.getCell(cols.rail).value='YES';
+    row.commit&&row.commit();
+  }
+}
+function findRowBySn(sn){if(!ws||!map)return 0;for(let r=map.hdr+1;r<=map.lastData;r++){if(cellText(ws.getRow(r).getCell(map.cols.sn)).trim().toUpperCase()===sn)return r}return 0}
+function fixTotal(){const tr=ws.getRow(map.totalRow);const L=ws.getColumn(map.cols.sn).letter;tr.eachCell(c=>{const v=c.value;if(v&&typeof v==='object'&&v.formula){let f=v.formula.replace(/([A-Z]+\$?)(\d+)(\))\s*$/,(a,col,n,p)=>col+(map.totalRow-1)+p);f=f.replace(/^COUNTA\((\$?)[A-Z]+(\$?\d+):(\$?)[A-Z]+(\$?\d+)\)$/i,(a,d1,r1,d2,r2)=>`COUNTA(${d1}${L}${r1}:${d2}${L}${r2})`);c.value={formula:f}}})}
+
+async function push(){
+  const s=SECTIONS[cur];
+  if(!cfg().token){toast('Not connected. Downloading a copy instead.');return download()}
+  $('saveBtn').disabled=true;$('saveBtn').textContent='Updating…';let ok=false;
+  try{
+    if(remote&&remote.sha){ // refresh to latest before writing, keep local changes
+      const keep=JSON.parse(JSON.stringify(inv));const f=await gh('/contents/'+pathEnc(remote.path));
+      if(f.sha!==remote.sha){wb=new ExcelJS.Workbook();await wb.xlsx.load(bufFromB64(f.content));const fresh=parseWb();
+        for(const l of keep){const m=fresh.find(x=>x.sn===l.sn);if(m){m.status=l.status;m.seen=l.seen;if(l.i1)m.i1=l.i1;if(l.i2)m.i2=l.i2}else if(l.added)fresh.push(Object.assign({},l,{row:0}))}
+        inv=fresh;remote.sha=f.sha}
+    }
+    applyToWb();
+    const buf=await wb.xlsx.writeBuffer();
+    const body={message:`Scanner update: ${s.name} · ${stamp()}`,content:b64FromBuf(buf)};
+    if(remote&&remote.sha)body.sha=remote.sha;
+    const path=(remote&&remote.path)||s.newFile;
+    const res=await gh('/contents/'+pathEnc(path),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    remote={path,sha:res.content.sha};lastCommit=(res.commit&&res.commit.sha)||'';
+    inv.forEach(m=>{m.added=false;if(m.seen)m.lastSeen=m.seen});
+    ls.set('dirty-'+cur,false);ls.set('inv-'+cur,inv);
+    setConn($('conn'),'ok',`Connected · ${path}`);render();toast(`✔ Excel sheet updated on GitHub`,3000);ok=true;
+  }catch(e){toast(e.status===409?'Sheet changed elsewhere. Tap Update again.':e.status===403||e.status===401?'Token cannot write. Check token permissions (Contents: Read and write).':'Update failed: '+e.message,4500)}
+  $('saveBtn').disabled=false;$('saveBtn').textContent='Update Excel sheet';return ok;
+}
+async function download(){
+  try{if(!wb||!map)applyToWb();else applyToWb();const buf=await wb.xlsx.writeBuffer();
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    a.download=dlName();document.body.appendChild(a);a.click();a.remove();return true}catch(e){toast('Download failed: '+e.message);return false}
+}
+function dlName(){const d=new Date(),p=n=>String(n).padStart(2,'0');const base=((remote&&remote.path)||SECTIONS[cur].newFile).split('/').pop().replace(/\.xlsx$/i,'');
+  return `${base} ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}.xlsx`}
+
+/* ================= send email ================= */
+async function sendMail(){
+  const s=SECTIONS[cur],btn=$('mailBtn');
+  if(!cfg().token){toast('Not connected to GitHub. Downloading a copy instead.');return download()}
+  btn.disabled=true;btn.textContent='Sending…';
+  try{
+    // 1. save any unsaved scans first
+    let saved=true;
+    if(ls.get('dirty-'+cur,false)||!(remote&&remote.sha))saved=await push();
+    // 2. always put a copy on the phone, even if the save failed
+    await download();
+    if(!saved){toast('Copy downloaded to your phone. Email NOT sent because the Excel update failed.',5000);return}
+    // 3. ask GitHub to email that exact version
+    await gh('/dispatches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_type:'email-sheet',
+      client_payload:{path:remote.path,commit:lastCommit,section:s.name,when:stamp(),total:inv.length,scanned:inv.filter(m=>m.seen).length}})});
+    toast('✔ Copy downloaded · Email on its way (about 1 minute)',4500);
+  }catch(e){toast(e.status===403||e.status===401?'Copy downloaded. Email not sent: token needs Contents: Read and write.':e.status===404?'Copy downloaded. Email not sent: email setup missing in mdt-inventory.':'Copy downloaded. Email not sent: '+e.message,5500)}
+  finally{btn.disabled=false;btn.textContent='📧 Send email'}
+}
+
+/* ================= render ================= */
+function dedupe(){const seen=new Set();inv=inv.filter(m=>{if(seen.has(m.sn))return false;seen.add(m.sn);return true})}
+function markDirty(){dedupe();ls.set('inv-'+cur,inv);ls.set('dirty-'+cur,true)}
+function render(){
+  if(!cur)return;const s=SECTIONS[cur],q=$('q').value.trim().toUpperCase();
+  const showCols=s.cols.filter(c=>c[0]!=='rail');
+  const hm=k=>['i1','i2','model','part','dc'].includes(k)?'hm':'';
+  $('thead').innerHTML=`<tr><th>#</th>${showCols.map(c=>`<th class="${hm(c[0])}">${esc(c[1])}</th>`).join('')}</tr>`;
+  $('rows').innerHTML=inv.map((m,i)=>({m,i})).filter(({m})=>!q||s.cols.map(c=>m[c[0]]||'').join(' ').toUpperCase().includes(q)).map(({m,i})=>
+   `<tr class="${m.added?'added':m.seen?'seen':''}"><td>${i+1}</td>${showCols.map(c=>{
+     if(c[0]==='status')return `<td><select data-i="${i}">${[...new Set([m.status,...s.statuses].filter(Boolean))].map(x=>`<option${x===m.status?' selected':''}>${esc(x)}</option>`).join('')}</select></td>`;
+     if(c[0]==='sn')return `<td class="mono">${esc(m.sn)}${m.rail?'<br><span class="tag t-r">RAIL PRIORITY</span>':''}</td>`;
+     return `<td class="im ${hm(c[0])}">${esc(m[c[0]])}</td>`}).join('')}</tr>`).join('');
+  const cnt=x=>inv.filter(m=>m.status===x).length;
+  const tiles=s.statuses.map(x=>[x,cnt(x)]).concat(inv.some(m=>m.rail)?[["Rail Priority",inv.filter(m=>m.rail).length]]:[]).concat([["Total",inv.length]]);
+  $('sum').innerHTML=tiles.map(([l,n])=>`<div><b>${n}</b><small>${esc(l)}</small></div>`).join('');
+  const seen=inv.filter(m=>m.seen).length,added=inv.filter(m=>m.added).length;
+  $('info').textContent=inv.length?`${seen} of ${inv.length} scanned this round${added?` · ${added} new`:''}.`:'No items yet. Scan to start a list.';
+  const d=ls.get('dirty-'+cur,false);$('dirty').hidden=!d;$('dirty').textContent='You have scans not saved to the Excel sheet yet. Tap "Update Excel sheet".';
+}
+
+/* ================= feedback ================= */
+let actx;
+function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=ok?1800:700;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+(ok?.12:.35))}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(ok?90:[60,60,60])}catch(e){}
+  const f=$('flash');f.style.opacity=.6;setTimeout(()=>f.style.opacity=0,120);
+  const fr=$('frame');fr.classList.add('hit');setTimeout(()=>fr.classList.remove('hit'),500)}
+
+/* ================= scan handling (batch) ================= */
+let lastCode='',lastAt=0,batch=[];
+function findInv(code){const s=SECTIONS[cur];return inv.findIndex(m=>s.keys.some(k=>m[k]&&m[k].toUpperCase()===code))}
+function handle(raw){
+  const s=SECTIONS[cur];const code=String(raw).trim().toUpperCase().replace(/^(S\/N:?|SN:?|IMEI:?)\s*/,'');
+  const t=Date.now();if(code===lastCode&&t-lastAt<2500)return;lastCode=code;lastAt=t;
+  // already in this batch (any of its barcodes)? ignore quietly
+  if(batch.some(b=>b.codes.includes(code)))return;
+  const kind=s.classify(code);const i=findInv(code);
+  if(i>=0){
+    const m=inv[i];
+    if(batch.some(b=>b.idx===i)){const b=batch.find(b=>b.idx===i);b.codes.push(code);return} // other barcode of same item
+    batch.unshift({type:'found',idx:i,sn:m.sn,codes:[code],note:`#${i+1} · ${m.status}${m.rail?' · RAIL':''}`});
+    beep(true);showMsg(`✔ Found #${i+1} · ${m.sn}${m.rail?' · RAIL PRIORITY':''}`,code);
+  }else if(kind==='sn'){
+    batch.unshift({type:'new',sn:code,codes:[code],i1:'',i2:'',at:t,note:'New'+(s.keys.includes('i1')?' · scan its IMEIs':'')});
+    beep(true);showMsg('➕ New item. '+(s.keys.includes('i1')?'Scan its IMEIs, or move to the next modem.':'Move to the next one.'),code);
+  }else if(kind==='imei'){
+    const nb=batch.find(b=>b.type==='new'&&t-b.at<90000&&(!b.i1||!b.i2));
+    if(nb){if(!nb.i1)nb.i1=code;else nb.i2=code;nb.codes.push(code);nb.note=`New · IMEI ${nb.i2?'1 & 2':'1'} added`;beep(true);showMsg(`➕ IMEI added to ${nb.sn}`,code)}
+    else return; // stray IMEI from a label: ignore quietly
+  }else{return}
+  drawBatch();
+}
+function showMsg(msg,code){$('msg').innerHTML=`${esc(msg)}<br><span class="code">${esc(code)}</span>`}
+function saveBatch(){if(!cur)return;batch.length?ls.set('batch-'+cur,batch):ls.del('batch-'+cur)}
+function drawBatch(){
+  saveBatch();
+  const nNew=batch.filter(b=>b.type==='new').length;
+  $('bcount').textContent=`${batch.length} scanned${nNew?` · ${nNew} new`:''}`;
+  $('blist').innerHTML=batch.map((b,j)=>`<li><span class="ic">${b.type==='new'?'➕':'✔'}</span><span><span class="n">${esc(b.sn)}</span><br><span class="k">${esc(b.note)}</span></span><span style="flex:1"></span><button data-j="${j}" aria-label="Remove">✕</button></li>`).join('');
+  $('addList').textContent=batch.length?`Add ${batch.length} to list`:'Add to list';
+  $('addList').disabled=$('addSave').disabled=!batch.length;
+}
+function applyBatch(){
+  const s=SECTIONS[cur];const when=stamp();let n=0;
+  for(const b of batch.slice().reverse()){
+    if(b.type==='found'){const fi=findInv(b.sn);if(fi>=0){inv[fi].seen=when;n++}}
+    else{const ex=findInv(b.sn);if(ex>=0){inv[ex].seen=when;if(b.i1&&!inv[ex].i1)inv[ex].i1=b.i1;if(b.i2&&!inv[ex].i2)inv[ex].i2=b.i2}
+      else inv.push({sn:b.sn,i1:b.i1,i2:b.i2,status:s.statuses[0],seen:when,added:true,row:0});n++}
+  }
+  batch=[];ls.del('batch-'+cur);if(n)markDirty();render();return n;
+}
+
+/* ================= camera ================= */
+let stream,timer,detector,zx,track;
+async function startScan(){
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  drawBatch();$('scanner').classList.add('on');$('msg').textContent='Starting camera…';
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+  catch(e){$('msg').textContent='Camera permission denied. Tap the lock icon by the address and allow Camera.';return}
+  const v=$('video');v.srcObject=stream;await v.play();track=stream.getVideoTracks()[0];
+  try{const cap=track.getCapabilities?track.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]});$('torch').hidden=!cap.torch;zoomCap=cap.zoom||null;$('zoom').hidden=!zoomCap;zoomLvl=1;$('zoom').textContent='Zoom 1×'}catch(e){}
+  if(!detector&&'BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','qr_code','data_matrix'].filter(x=>f.includes(x))})}catch(e){detector=null}}
+  if(!detector&&!zx&&window.ZXing){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.QR_CODE]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}
+  if(!detector&&!zx){$('msg').textContent='Barcode reader could not load. Check internet.';return}
+  $('msg').textContent='Ready. Hover over a barcode.';loop();
+}
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+async function loop(){
+  if(!stream)return;const v=$('video');
+  try{if(v.readyState>=2){
+    if(detector){for(const b of await detector.detect(v))handle(b.rawValue)}
+    else{const w=v.videoWidth,h=v.videoHeight,ch=Math.round(h*.3);cv.width=w;cv.height=ch;cx.drawImage(v,0,Math.round(h*.35),w,ch,0,0,w,ch);
+      try{handle(zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText())}catch(e){}}
+  }}catch(e){}
+  timer=setTimeout(loop,150);
+}
+let torchOn=false,zoomCap=null,zoomLvl=1;
+function stopScan(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
+
+/* ================= settings ================= */
+async function saveSettings(){
+  const c={owner:$('sOwner').value.trim(),repo:$('sRepo').value.trim(),token:$('sToken').value.trim()};ls.set('gh',c);
+  $('sResult').textContent='Testing…';
+  try{const list=await gh('/contents/');const x=list.filter(f=>/\.xlsx$/i.test(f.name)).map(f=>f.name);
+    $('sResult').textContent='✔ Connected. Excel sheets found: '+(x.length?x.join(', '):'none yet');}
+  catch(e){$('sResult').textContent=e.status===401?'✖ Token not accepted.':e.status===404?'✖ Repository not found, or the token has no access to it.':'✖ '+e.message}
+}
+
+/* ================= events ================= */
+$('tiles').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(t)location.hash=t.dataset.k});
+$('tiles').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=e.target.closest('[data-k]');if(t)location.hash=t.dataset.k}});
+$('back').addEventListener('click',()=>{location.hash='home'});
+$('gear').addEventListener('click',()=>{location.hash='setup'});
+$('sSave').addEventListener('click',saveSettings);
+$('sClear').addEventListener('click',()=>{const c=cfg();c.token='';ls.set('gh',c);$('sToken').value='';$('sResult').textContent='Token removed from this phone.'});
+$('scanBtn').addEventListener('click',startScan);
+$('cancelScan').addEventListener('click',()=>{const n=batch.length;stopScan();batch=[];ls.del('batch-'+cur);if(n)toast(`${n} scans discarded`)});
+$('addList').addEventListener('click',()=>{stopScan();const n=applyBatch();toast(`${n} added to the list. Tap "Update Excel sheet" to save.`,3000)});
+$('addSave').addEventListener('click',async()=>{stopScan();const n=applyBatch();toast(`${n} added. Saving to Excel…`);await push()});
+$('blist').addEventListener('click',e=>{const b=e.target.closest('button[data-j]');if(!b)return;batch.splice(+b.dataset.j,1);lastCode='';drawBatch()});
+$('zoom').addEventListener('click',()=>{if(!zoomCap)return;const steps=[1,2,3].filter(z=>z<=zoomCap.max);zoomLvl=steps[(steps.indexOf(zoomLvl)+1)%steps.length]||1;try{track.applyConstraints({advanced:[{zoom:Math.max(zoomCap.min,zoomLvl)}]})}catch(e){}$('zoom').textContent=`Zoom ${zoomLvl}×`});
+$('torch').addEventListener('click',()=>{torchOn=!torchOn;try{track.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){}});
+$('saveBtn').addEventListener('click',push);
+$('mailBtn').addEventListener('click',sendMail);
+const armed={};function twice(id,msg){if(Date.now()-(armed[id]||0)<4000){armed[id]=0;return true}armed[id]=Date.now();toast(msg,4000);return false}
+$('dlBtn').addEventListener('click',download);
+$('loadBtn').addEventListener('click',()=>{if(twice('load','This replaces the list with a file from your phone. Tap again to continue.'))$('xfile').click()});
+$('xfile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());inv=parseWb();remote={path:f.name,sha:null};
+    if(cfg().token){try{const p=await findFile(SECTIONS[cur]);if(p){const g=await gh('/contents/'+pathEnc(p));remote={path:p,sha:g.sha}}}catch(_){}}
+    markDirty();render();toast(`Loaded ${inv.length} items. Tap Update to save to GitHub.`)}catch(err){toast('Could not read that file')}});
+$('q').addEventListener('input',render);
+$('rows').addEventListener('change',e=>{const i=e.target.dataset.i;if(i==null)return;inv[i].status=e.target.value;markDirty();render()});
+$('clearSeen').addEventListener('click',()=>{if(!twice('clear','This clears every scan mark. Tap again to confirm.'))return;inv.forEach(m=>{m.seen=''});markDirty();render();toast('Scan marks cleared')});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.addEventListener('hashchange',route);
+route();
+}
+</script>
+</body>
+</html>
