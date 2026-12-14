@@ -161,6 +161,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=(m,ms)=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms||2400)};
 const ls={get(k,d){try{const v=localStorage.getItem('mdtfs-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mdtfs-'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('mdtfs-'+k)}catch(e){}}};
+/* move radio scans saved before the Mobile/Portable split into Mobile */
+try{Object.keys(localStorage).filter(k=>/^mdtfs-.+-radios$/.test(k)).forEach(k=>{const n=k.replace(/-radios$/,'-mobile');if(localStorage.getItem(n)==null)localStorage.setItem(n,localStorage.getItem(k));localStorage.removeItem(k)})}catch(e){}
 const cfg=()=>Object.assign({owner:'Nutsiviris',repo:'mdt-inventory',token:''},ls.get('gh',{}));
 const cellText=c=>{const v=c.value;if(v==null)return'';if(typeof v==='object'){if(v.richText)return v.richText.map(r=>r.text).join('');if('result' in v)return v.result==null?'':String(v.result);if(v.text)return String(v.text);if(v instanceof Date)return v.toLocaleDateString()}return String(v)};
 const b64FromBuf=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
