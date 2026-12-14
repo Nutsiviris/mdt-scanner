@@ -138,10 +138,13 @@ const SECTIONS={
   modems:{name:"Modems",blurb:"Spare modem inventory",match:/modem/i,newFile:"MDT_Spare_Modem_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["i1","IMEI 1",/imei\s*1/i],["i2","IMEI 2",/imei\s*2/i],["status","Status",/^status/i],["rail","Rail Priority",/rail/i]],
     statuses:["In Stock","Programmed – Ready","Installed","Faulty – Returned to ITD"],keys:["sn","i1","i2"],
-    classify:c=>/^ND[0-9A-Z]{10,}$/.test(c)?"sn":/^\d{15}$/.test(c)?"imei":null},
-  radios:{name:"Radios",blurb:"M7300 GPS & portable radios",match:/radio/i,newFile:"MDT_Radio_Inventory.xlsx",
+    classify:c=>/^N[0-9A-Z]{12,}$/.test(c)?"sn":/^\d{15}$/.test(c)?"imei":null},
+  mobile:{name:"Mobile Radios",blurb:"M7300 bus radios",group:"radios",match:/mobile|m7300/i,newFile:"M7300_Mobile_GPS_Radios.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["dc","DC Number",/dc\s*(number|#|no)/i],["model","Radio Type",/type|model/i],["status","Status",/^status/i]],
     statuses:["In Service","Spare","Out for Repair"],keys:["sn","dc"],classify:c=>c.length>=5?"sn":null},
+  portable:{name:"Portable Radios",blurb:"Handhelds (P7300, XL-45P…)",group:"radios",match:/portable|handheld/i,newFile:"MDT_Portable_Radio_Inventory.xlsx",
+    cols:[["sn","Serial Number",/serial|s\/n/i],["model","Model",/model|type/i],["status","Status",/^status/i]],
+    statuses:["In Service","Spare","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
   signs:{name:"Destination Signs",blurb:"Signs & controllers",match:/sign/i,newFile:"MDT_Destination_Sign_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
     statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
@@ -149,6 +152,8 @@ const SECTIONS={
     cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
     statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null}
 };
+const GROUPS={radios:{name:"Radios",blurb:"Mobile & portable radios",children:["mobile","portable"]}};
+const HOME_ORDER=["modems","radios","signs","clever"];
 const SEEN_HDR="Last Scanned";
 
 /* ================= helpers ================= */
@@ -175,7 +180,8 @@ async function findFile(sec){const list=await gh('/contents/');const f=list.find
 /* ================= state ================= */
 let cur=null,inv=[],wb=null,ws=null,map=null,remote=null,lastCommit=''; // remote={path,sha}
 
-$('tiles').innerHTML=Object.entries(SECTIONS).map(([k,s])=>`<div class="tile" tabindex="0" data-k="${k}">${esc(s.name)}<small>${esc(s.blurb)}</small></div>`).join('');
+function drawTiles(keys){$('tiles').innerHTML=keys.map(k=>{const s=SECTIONS[k]||GROUPS[k];return `<div class="tile" tabindex="0" data-k="${k}">${esc(s.name)}<small>${esc(s.blurb)}</small></div>`}).join('')}
+drawTiles(HOME_ORDER);
 
 function setConn(el,cls,text){el.className='conn '+cls;el.lastElementChild.textContent=text}
 function homeConn(){const c=cfg();c.token?setConn($('homeConn'),'ok',`Connected to GitHub · ${c.owner}/${c.repo}`):setConn($('homeConn'),'warn','Not connected. Tap ⚙ to connect your Excel sheets.')}
@@ -190,8 +196,9 @@ async function openSec(k){
   if(cur===k&&saved.length){batch=saved;const n=applyBatch();if(n)toast(`↺ Recovered ${n} scan${n>1?'s':''} from last time. Tap "Update Excel sheet" to save.`,4500)}
 }
 function openSettings(){const c=cfg();$('sOwner').value=c.owner;$('sRepo').value=c.repo;$('sToken').value=c.token;$('sResult').textContent='';show('settings');$('title').textContent='Settings';$('sub').textContent='GitHub connection'}
-function home(){cur=null;show('home');$('title').textContent='MDT Field Scanner';$('sub').textContent='Field Engineering & Systems Maintenance';homeConn()}
-function route(){const h=location.hash.slice(1);if(SECTIONS[h])openSec(h);else if(h==='setup')openSettings();else home()}
+function openGroup(g){cur=null;const G=GROUPS[g];drawTiles(G.children);show('home');$('back').hidden=false;$('gear').hidden=true;$('title').textContent=G.name;$('sub').textContent=G.blurb;homeConn()}
+function home(){cur=null;drawTiles(HOME_ORDER);show('home');$('title').textContent='MDT Field Scanner';$('sub').textContent='Field Engineering & Systems Maintenance';homeConn()}
+function route(){const h=location.hash.slice(1);if(SECTIONS[h])openSec(h);else if(GROUPS[h])openGroup(h);else if(h==='setup')openSettings();else home()}
 
 /* ================= workbook parse ================= */
 function parseWb(){
@@ -440,7 +447,7 @@ async function saveSettings(){
 /* ================= events ================= */
 $('tiles').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(t)location.hash=t.dataset.k});
 $('tiles').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=e.target.closest('[data-k]');if(t)location.hash=t.dataset.k}});
-$('back').addEventListener('click',()=>{location.hash='home'});
+$('back').addEventListener('click',()=>{const s=cur&&SECTIONS[cur];location.hash=(s&&s.group)?s.group:'home'});
 $('gear').addEventListener('click',()=>{location.hash='setup'});
 $('sSave').addEventListener('click',saveSettings);
 $('sClear').addEventListener('click',()=>{const c=cfg();c.token='';ls.set('gh',c);$('sToken').value='';$('sResult').textContent='Token removed from this phone.'});
