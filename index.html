@@ -144,7 +144,7 @@ const SECTIONS={
     statuses:["In Service","Spare","Out for Repair"],keys:["sn","dc"],classify:c=>c.length>=5?"sn":null},
   portable:{name:"Portable Radios",blurb:"Handhelds (P7300, XL-45P…)",group:"radios",match:/portable|handheld/i,newFile:"MDT_Portable_Radio_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["model","Model",/model|type/i],["status","Status",/^status/i]],
-    statuses:["In Service","Spare","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
+    statuses:["In Service","Spare","Out for Repair"],keys:["sn"],classify:c=>/^9\d{6,7}$/.test(c)?"sn":null},
   signs:{name:"Destination Signs",blurb:"Signs & controllers",match:/sign/i,newFile:"MDT_Destination_Sign_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
     statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
@@ -192,6 +192,7 @@ function homeConn(){const c=cfg();c.token?setConn($('homeConn'),'ok',`Connected 
 function show(v){['home','sec','settings'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
 async function openSec(k){
   cur=k;const s=SECTIONS[k];show('sec');$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
+  if(k==='portable'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
   wb=ws=map=remote=null;inv=ls.get('inv-'+k,[]);render();
   if(cfg().token)await pull();else setConn($('conn'),'warn','Not connected to GitHub. Tap ⚙ on the home screen.');
   const saved=ls.get('batch-'+k,[]);
