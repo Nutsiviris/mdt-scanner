@@ -121,7 +121,7 @@ button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
 
 <div id="scanner">
   <div id="vwrap"><video id="video" playsinline muted></video><div id="frame"></div><div id="flash"></div>
-    <div class="vtools"><button class="ghost small" id="zoom" hidden>Zoom 1×</button><button class="ghost small" id="torch" hidden>Light</button></div></div>
+    <div class="vtools"><button class="ghost small" id="zoom" hidden style="font-size:1.15em;padding:10px 16px">Zoom 1×</button><button class="ghost small" id="torch" hidden>Light</button></div></div>
   <div id="msg">Starting camera…</div>
   <div id="batch"><div class="bhead"><b id="bcount">0 scanned</b><span>Keep moving to the next barcode</span></div><ul id="blist"></ul></div>
   <div class="sbar"><button class="ghost" id="cancelScan">Cancel</button><button id="addList">Add to list</button></div>
@@ -144,7 +144,7 @@ const SECTIONS={
     statuses:["In Service","Spare","Out for Repair"],keys:["sn","dc"],classify:c=>c.length>=5?"sn":null},
   portable:{name:"Portable Radios",blurb:"Handhelds (P7300, XL-45P…)",group:"radios",match:/portable|handheld/i,newFile:"MDT_Portable_Radio_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["model","Model",/model|type/i],["status","Status",/^status/i]],
-    statuses:["In Service","Spare","Out for Repair"],keys:["sn"],classify:c=>/^9\d{6,7}$/.test(c)?"sn":null},
+    statuses:["Out of Service","In Service","Spare","Out for Repair"],keys:["sn"],classify:c=>/^9\d{6,7}$/.test(c)?"sn":null,confirm:2},
   signs:{name:"Destination Signs",blurb:"Signs & controllers",match:/sign/i,newFile:"MDT_Destination_Sign_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
     statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
@@ -197,6 +197,7 @@ async function openSec(k){
   if(cfg().token)await pull();else setConn($('conn'),'warn','Not connected to GitHub. Tap ⚙ on the home screen.');
   const saved=ls.get('batch-'+k,[]);
   if(cur===k&&saved.length){batch=saved;const n=applyBatch();if(n)toast(`↺ Recovered ${n} scan${n>1?'s':''} from last time. Tap "Update Excel sheet" to save.`,4500)}
+  if(cur===k&&k==='portable'&&!ls.get('oos-portable',false)&&inv.length){inv.forEach(m=>m.status='Out of Service');markDirty();render();ls.set('oos-portable',true);toast('All portables set to Out of Service. Tap "Update Excel sheet" to save.',4500)}
 }
 function openSettings(){const c=cfg();$('sOwner').value=c.owner;$('sRepo').value=c.repo;$('sToken').value=c.token;$('sResult').textContent='';show('settings');$('title').textContent='Settings';$('sub').textContent='GitHub connection'}
 function openGroup(g){cur=null;const G=GROUPS[g];drawTiles(G.children);show('home');$('back').hidden=false;$('gear').hidden=true;$('title').textContent=G.name;$('sub').textContent=G.blurb;homeConn()}
@@ -370,9 +371,18 @@ function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioCon
 /* ================= scan handling (batch) ================= */
 let lastCode='',lastAt=0,batch=[];
 function findInv(code){const s=SECTIONS[cur];return inv.findIndex(m=>s.keys.some(k=>m[k]&&m[k].toUpperCase()===code))}
+let confirmSeen={};
 function handle(raw){
   const s=SECTIONS[cur];const code=String(raw).trim().toUpperCase().replace(/^(S\/N:?|SN:?|IMEI:?)\s*/,'');
-  const t=Date.now();if(code===lastCode&&t-lastAt<2500)return;lastCode=code;lastAt=t;
+  const t=Date.now();
+  // barcodes with no check digit can misread one digit: only accept a code after it reads the same twice
+  if(s.confirm&&s.classify(code)==='sn'&&!batch.some(b=>b.codes.includes(code))&&findInv(code)<0){
+    const c=confirmSeen[code];confirmSeen[code]=(c&&t-c.at<5000)?{n:c.n+1,at:t}:{n:1,at:t};
+    for(const k in confirmSeen)if(t-confirmSeen[k].at>5000)delete confirmSeen[k];
+    if(confirmSeen[code].n<s.confirm)return;
+    delete confirmSeen[code];
+  }
+if(code===lastCode&&t-lastAt<2500)return;lastCode=code;lastAt=t;
   // already in this batch (any of its barcodes)? ignore quietly
   if(batch.some(b=>b.codes.includes(code)))return;
   const kind=s.classify(code);const i=findInv(code);
@@ -419,7 +429,7 @@ async function startScan(){
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
   catch(e){$('msg').textContent='Camera permission denied. Tap the lock icon by the address and allow Camera.';return}
   const v=$('video');v.srcObject=stream;await v.play();track=stream.getVideoTracks()[0];
-  try{const cap=track.getCapabilities?track.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]});$('torch').hidden=!cap.torch;zoomCap=cap.zoom||null;$('zoom').hidden=!zoomCap;zoomLvl=1;$('zoom').textContent='Zoom 1×'}catch(e){}
+  try{const cap=track.getCapabilities?track.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]});$('torch').hidden=!cap.torch;zoomCap=cap.zoom||null;$('zoom').hidden=!zoomCap;zoomLvl=1;if(zoomCap){const want=ls.get('zoom-'+cur,2);zoomLvl=zoomSteps().includes(want)?want:1;setZoom()}$('zoom').textContent=`Zoom ${zoomLvl}×`}catch(e){}
   if(!detector&&'BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','qr_code','data_matrix'].filter(x=>f.includes(x))})}catch(e){detector=null}}
   if(!detector&&!zx&&window.ZXing){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.QR_CODE]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}
   if(!detector&&!zx){$('msg').textContent='Barcode reader could not load. Check internet.';return}
@@ -459,7 +469,9 @@ $('cancelScan').addEventListener('click',()=>{const n=batch.length;stopScan();ba
 $('addList').addEventListener('click',()=>{stopScan();const n=applyBatch();toast(`${n} added to the list. Tap "Update Excel sheet" to save.`,3000)});
 $('addSave').addEventListener('click',async()=>{stopScan();const n=applyBatch();toast(`${n} added. Saving to Excel…`);await push()});
 $('blist').addEventListener('click',e=>{const b=e.target.closest('button[data-j]');if(!b)return;batch.splice(+b.dataset.j,1);lastCode='';drawBatch()});
-$('zoom').addEventListener('click',()=>{if(!zoomCap)return;const steps=[1,2,3].filter(z=>z<=zoomCap.max);zoomLvl=steps[(steps.indexOf(zoomLvl)+1)%steps.length]||1;try{track.applyConstraints({advanced:[{zoom:Math.max(zoomCap.min,zoomLvl)}]})}catch(e){}$('zoom').textContent=`Zoom ${zoomLvl}×`});
+function zoomSteps(){return [1,1.5,2,3,4].filter(z=>zoomCap&&z<=zoomCap.max)}
+function setZoom(){try{track.applyConstraints({advanced:[{zoom:Math.max(zoomCap.min,zoomLvl)}]})}catch(e){}}
+$('zoom').addEventListener('click',()=>{if(!zoomCap)return;const steps=zoomSteps();zoomLvl=steps[(steps.indexOf(zoomLvl)+1)%steps.length]||1;setZoom();ls.set('zoom-'+cur,zoomLvl);$('zoom').textContent=`Zoom ${zoomLvl}×`});
 $('torch').addEventListener('click',()=>{torchOn=!torchOn;try{track.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){}});
 $('saveBtn').addEventListener('click',push);
 $('mailBtn').addEventListener('click',sendMail);
