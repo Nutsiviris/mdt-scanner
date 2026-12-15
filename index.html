@@ -67,6 +67,7 @@ video{width:100%;height:100%;object-fit:cover}
 #blist{list-style:none;margin:0;padding:0 10px 6px}
 #blist li{display:flex;align-items:center;gap:8px;padding:6px 4px;border-top:1px solid #22466f;font-size:14px}
 #blist li .n{font:700 13px monospace;flex:1;word-break:break-all}#blist li .k{font-size:12px;color:#c9d5e3}
+#rows tr.grp td{background:#0B2545;color:#C9A227;font-weight:700;text-align:left;padding:8px 10px;letter-spacing:.3px}
 #blist li .ic{width:22px;text-align:center}#blist li button{min-height:34px;padding:2px 10px;font-size:14px;background:transparent;border:1px solid #4b6b93;color:#fff}
 .vtools{position:absolute;top:10px;right:10px;display:flex;gap:8px}.vtools button{background:rgba(255,255,255,.9)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
@@ -171,7 +172,7 @@ const SECTIONS={
     statuses:["Out of Service","Spare","In Service","Out for Repair"],keys:["sn"],classify:c=>/^9\d{6,7}$/.test(c)?"sn":null,confirm:2,defModel:"P5100"},
   p7300:{name:"Portable Radios – P7300",blurb:"P7300 out of service & spares",group:"radios",match:/p7300/i,newFile:"MDT_P7300_Portable_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["model","Model",/model|type/i],["status","Status",/^status/i]],
-    statuses:["Out of Service","Spare","In Service","Out for Repair"],keys:["sn"],classify:c=>/^A4[0-9A-F]{9,11}$/.test(c)?"sn":null,confirm:2,defModel:"P7300",
+    statuses:["Out of Service","Spare","No ID","In Service","Out for Repair"],grouped:true,keys:["sn"],classify:c=>/^A4[0-9A-F]{9,11}$/.test(c)?"sn":null,confirm:2,defModel:"P7300",
     ocr:{O:'0',Q:'0',I:'1',L:'1','|':'1',Z:'2',S:'5',G:'6'}},
   signs:{name:"Destination Signs",blurb:"Signs & controllers",match:/sign/i,newFile:"MDT_Destination_Sign_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
@@ -380,7 +381,11 @@ function render(){
   const showCols=s.cols.filter(c=>c[0]!=='rail');
   const hm=k=>(['i1','i2','part','dc'].includes(k)||(k==='model'&&!s.defModel))?'hm':'';
   $('thead').innerHTML=`<tr><th>#</th>${showCols.map(c=>`<th class="${hm(c[0])}">${esc(c[1])}</th>`).join('')}</tr>`;
-  $('rows').innerHTML=inv.map((m,i)=>({m,i})).filter(({m})=>!q||s.cols.map(c=>m[c[0]]||'').join(' ').toUpperCase().includes(q)).map(({m,i})=>
+  const vis=inv.map((m,i)=>({m,i})).filter(({m})=>!q||s.cols.map(c=>m[c[0]]||'').join(' ').toUpperCase().includes(q));
+  const ord=x=>{const k=s.statuses.indexOf(x);return k<0?99:k};
+  if(s.grouped)vis.sort((a,b)=>ord(a.m.status)-ord(b.m.status)||a.i-b.i);
+  let lastGrp=null;
+  $('rows').innerHTML=vis.map(({m,i})=>(s.grouped&&m.status!==lastGrp?(lastGrp=m.status,`<tr class="grp"><td colspan="${showCols.length+1}">${esc(m.status||'No status')} · ${inv.filter(x=>x.status===m.status).length}</td></tr>`):'')+
    `<tr class="${m.added?'added':m.seen?'seen':''}"><td>${i+1}</td>${showCols.map(c=>{
      if(c[0]==='status')return `<td><select data-i="${i}">${[...new Set([m.status,...s.statuses].filter(Boolean))].map(x=>`<option${x===m.status?' selected':''}>${esc(x)}</option>`).join('')}</select></td>`;
      if(c[0]==='sn')return `<td class="mono">${esc(m.sn)}${m.rail?'<br><span class="tag t-r">RAIL PRIORITY</span>':''}</td>`;
