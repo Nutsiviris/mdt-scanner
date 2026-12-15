@@ -81,6 +81,10 @@ button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
 #plist li button{min-height:40px;padding:4px 12px}
 .ptag{font-size:11px;padding:2px 7px;border-radius:99px;white-space:nowrap}
 .p-new{background:#ffe2b3;color:var(--new)}.p-on{background:#d1f2dd;color:var(--ok)}.p-bad{background:#fde2e0;color:var(--bad)}
+.nstat{background:var(--card);border:2px solid var(--gold);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.nstat .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.nstat b{color:var(--navy)}
+.nstat select{font:700 16px Arial;padding:8px 10px;flex:1;min-width:150px}
+.nstat label{display:flex;align-items:center;gap:8px;font-weight:400;margin:8px 0 0;color:var(--mute)}.nstat input{width:20px;height:20px}
 [hidden]{display:none!important}
 @media(max-width:600px){th.hm,td.hm{display:none}}
 </style>
@@ -108,6 +112,8 @@ button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
   <section id="sec" hidden>
     <div class="conn" id="conn"><span class="dot"></span><span></span></div>
     <div class="dirty" id="dirty" hidden></div>
+    <div class="nstat"><div class="r"><b>New items go in as:</b><select id="newStat"></select></div>
+      <label><input type="checkbox" id="chgOld"> Also change ones already on the list when scanned or pasted</label></div>
     <div class="acts">
       <button class="big" id="scanBtn">📷 Scan</button>
       <button class="wide" id="pasteBtn">📋 Paste / type serials</button>
@@ -206,10 +212,12 @@ drawTiles(HOME_ORDER);
 function setConn(el,cls,text){el.className='conn '+cls;el.lastElementChild.textContent=text}
 function homeConn(){const c=cfg();c.token?setConn($('homeConn'),'ok',`Connected to GitHub · ${c.owner}/${c.repo}`):setConn($('homeConn'),'warn','Not connected. Tap ⚙ to connect your Excel sheets.')}
 
+function newStatus(){const s=SECTIONS[cur],v=ls.get('newstat-'+cur,s.statuses[0]);return s.statuses.includes(v)?v:s.statuses[0]}
+function drawNewStat(){const s=SECTIONS[cur],v=newStatus();$('newStat').innerHTML=s.statuses.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');$('chgOld').checked=false}
 /* ================= views ================= */
 function show(v){['home','sec','settings'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
 async function openSec(k){
-  cur=k;const s=SECTIONS[k];show('sec');$('pastePanel').hidden=true;$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
+  cur=k;const s=SECTIONS[k];show('sec');$('pastePanel').hidden=true;drawNewStat();$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
   if(k==='portable'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
   wb=ws=map=remote=null;inv=ls.get('inv-'+k,[]);render();
   if(cfg().token)await pull();else setConn($('conn'),'warn','Not connected to GitHub. Tap ⚙ on the home screen.');
@@ -410,7 +418,7 @@ if(code===lastCode&&t-lastAt<2500)return;lastCode=code;lastAt=t;
     batch.unshift({type:'found',idx:i,sn:m.sn,codes:[code],note:`#${i+1} · ${m.status}${m.rail?' · RAIL':''}`});
     beep(true);showMsg(`✔ Found #${i+1} · ${m.sn}${m.rail?' · RAIL PRIORITY':''}`,code);
   }else if(kind==='sn'){
-    batch.unshift({type:'new',sn:code,codes:[code],i1:'',i2:'',at:t,note:'New'+(s.keys.includes('i1')?' · scan its IMEIs':'')});
+    batch.unshift({type:'new',sn:code,codes:[code],i1:'',i2:'',at:t,note:'New → '+newStatus()+(s.keys.includes('i1')?' · scan its IMEIs':'')});
     beep(true);showMsg('➕ New item. '+(s.keys.includes('i1')?'Scan its IMEIs, or move to the next modem.':'Move to the next one.'),code);
   }else if(kind==='imei'){
     const nb=batch.find(b=>b.type==='new'&&t-b.at<90000&&(!b.i1||!b.i2));
@@ -430,11 +438,11 @@ function drawBatch(){
   $('addList').disabled=$('addSave').disabled=!batch.length;
 }
 function applyBatch(){
-  const s=SECTIONS[cur];const when=stamp();let n=0;
+  const s=SECTIONS[cur];const when=stamp();let n=0;const ns=newStatus(),chg=$('chgOld').checked;
   for(const b of batch.slice().reverse()){
-    if(b.type==='found'){const fi=findInv(b.sn);if(fi>=0){inv[fi].seen=when;n++}}
-    else{const ex=findInv(b.sn);if(ex>=0){inv[ex].seen=when;if(b.i1&&!inv[ex].i1)inv[ex].i1=b.i1;if(b.i2&&!inv[ex].i2)inv[ex].i2=b.i2}
-      else inv.push({sn:b.sn,i1:b.i1,i2:b.i2,status:s.statuses[0],seen:when,added:true,row:0});n++}
+    if(b.type==='found'){const fi=findInv(b.sn);if(fi>=0){inv[fi].seen=when;if(chg)inv[fi].status=ns;n++}}
+    else{const ex=findInv(b.sn);if(ex>=0){inv[ex].seen=when;if(chg)inv[ex].status=ns;if(b.i1&&!inv[ex].i1)inv[ex].i1=b.i1;if(b.i2&&!inv[ex].i2)inv[ex].i2=b.i2}
+      else inv.push({sn:b.sn,i1:b.i1,i2:b.i2,status:ns,seen:when,added:true,row:0});n++}
   }
   batch=[];ls.del('batch-'+cur);if(n)markDirty();render();return n;
 }
@@ -451,7 +459,7 @@ async function startScan(){
   if(!detector&&'BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','qr_code','data_matrix'].filter(x=>f.includes(x))})}catch(e){detector=null}}
   if(!detector&&!zx&&window.ZXing){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.QR_CODE]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}
   if(!detector&&!zx){$('msg').textContent='Barcode reader could not load. Check internet.';return}
-  $('msg').textContent='Ready. Hover over a barcode.';loop();
+  $('msg').textContent=`Ready. Hover over a barcode. New items go in as ${newStatus()}${$('chgOld').checked?' (changing existing too)':''}.`;loop();
 }
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
 async function loop(){
@@ -485,7 +493,7 @@ function extractSerials(text){
   }
   return out;
 }
-function pState(sn){const s=SECTIONS[cur];if(s.classify(sn)!=='sn')return['p-bad','Check this number'];return findInv(sn)>=0?['p-on','Already on list']:['p-new','New']}
+function pState(sn){const s=SECTIONS[cur];if(s.classify(sn)!=='sn')return['p-bad','Check this number'];return findInv(sn)>=0?['p-on','On list'+($('chgOld').checked?' → '+newStatus():'')]:['p-new','New → '+newStatus()]}
 function drawPaste(){
   const seen=new Set();
   $('plist').innerHTML=prows.map((sn,j)=>{const dup=seen.has(sn);seen.add(sn);const [c,t]=dup?['p-bad','Repeated']:pState(sn);
@@ -509,6 +517,8 @@ $('plist').addEventListener('change',e=>{const j=e.target.dataset.j;if(j==null)r
 $('plist').addEventListener('click',e=>{const b=e.target.closest('button[data-x]');if(!b)return;prows.splice(+b.dataset.x,1);drawPaste()});
 $('pAdd').addEventListener('click',()=>{const n=pApply();toast(`${n} added to the list. Tap "Update Excel sheet" to save.`,3000)});
 $('pAddSave').addEventListener('click',async()=>{const n=pApply();if(!n)return;toast(`${n} added. Saving to Excel…`);await push()});
+$('newStat').addEventListener('change',e=>{ls.set('newstat-'+cur,e.target.value);toast(`New items will go in as ${e.target.value}`);if(prows.length)drawPaste()});
+$('chgOld').addEventListener('change',e=>{if(e.target.checked)toast(`Items already on the list will also change to ${newStatus()}`,3000);if(prows.length)drawPaste()});
 $('pClose').addEventListener('click',()=>{$('pastePanel').hidden=true});
 
 /* ================= settings ================= */
