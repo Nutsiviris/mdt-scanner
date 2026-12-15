@@ -74,6 +74,13 @@ video{width:100%;height:100%;object-fit:cover}
 button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
 .more{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .more summary{font-weight:700;color:var(--mute);cursor:pointer;min-height:30px}
+#pasteBox{width:100%;min-height:120px;font:16px monospace;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+#plist{list-style:none;margin:8px 0;padding:0}
+#plist li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+#plist li input{flex:1;margin:0;font:700 16px monospace;padding:8px}
+#plist li button{min-height:40px;padding:4px 12px}
+.ptag{font-size:11px;padding:2px 7px;border-radius:99px;white-space:nowrap}
+.p-new{background:#ffe2b3;color:var(--new)}.p-on{background:#d1f2dd;color:var(--ok)}.p-bad{background:#fde2e0;color:var(--bad)}
 [hidden]{display:none!important}
 @media(max-width:600px){th.hm,td.hm{display:none}}
 </style>
@@ -103,11 +110,22 @@ button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
     <div class="dirty" id="dirty" hidden></div>
     <div class="acts">
       <button class="big" id="scanBtn">📷 Scan</button>
+      <button class="wide" id="pasteBtn">📋 Paste / type serials</button>
       <button class="wide" id="saveBtn">Update Excel sheet</button>
       <button class="wide mail" id="mailBtn">📧 Send email</button>
       <button class="ghost small wide" id="dlBtn">Download copy</button>
     </div>
     <input type="file" id="xfile" accept=".xlsx" hidden>
+    <div class="card" id="pastePanel" hidden>
+      <h2>Paste / type serials</h2>
+      <p class="info">Copy the text from a photo with Google Lens or Gallery (the T icon), then paste it here. You can also type numbers, one per line. Words like SER and SN are ignored.</p>
+      <textarea id="pasteBox" placeholder="SER 9988135&#10;SN 9988741" autocapitalize="characters" autocomplete="off" spellcheck="false"></textarea>
+      <div class="acts"><button class="ghost" id="pClip">Paste</button><button id="pCheck">Check numbers</button></div>
+      <ul id="plist"></ul>
+      <div class="info" id="pInfo"></div>
+      <div class="acts" id="pActs" hidden><button class="wide" id="pAdd">Add to list</button><button class="wide mail" id="pAddSave">Add &amp; Update Excel</button></div>
+      <button class="ghost small" id="pClose">Close</button>
+    </div>
     <div class="sum" id="sum"></div>
     <div class="info" id="info"></div>
     <input type="search" id="q" placeholder="Search">
@@ -191,7 +209,7 @@ function homeConn(){const c=cfg();c.token?setConn($('homeConn'),'ok',`Connected 
 /* ================= views ================= */
 function show(v){['home','sec','settings'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
 async function openSec(k){
-  cur=k;const s=SECTIONS[k];show('sec');$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
+  cur=k;const s=SECTIONS[k];show('sec');$('pastePanel').hidden=true;$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
   if(k==='portable'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
   wb=ws=map=remote=null;inv=ls.get('inv-'+k,[]);render();
   if(cfg().token)await pull();else setConn($('conn'),'warn','Not connected to GitHub. Tap ⚙ on the home screen.');
@@ -447,6 +465,51 @@ async function loop(){
 }
 let torchOn=false,zoomCap=null,zoomLvl=1;
 function stopScan(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
+
+/* ================= paste / type serials ================= */
+let prows=[];
+const OCR={O:'0',Q:'0',D:'0',I:'1',L:'1','|':'1',Z:'2',S:'5',B:'8',G:'6'};
+function extractSerials(text){
+  const s=SECTIONS[cur],ok=t=>s.classify(t)==='sn',out=[];
+  const fix=t=>t.replace(/[OQDILZSBG|]/g,c=>OCR[c]);
+  const norm=t=>ok(t)?t:ok(fix(t))?fix(t):null;
+  for(const line0 of String(text).toUpperCase().split(/[\r\n,;]+/)){
+    const line=line0.replace(/\b(SERIAL|SER|S\/N|SN)(?=[\s.:#-]*[0-9A-Z])[\s.:#-]*/g,' ');
+    const toks=line.split(/[^0-9A-Z|]+/).filter(Boolean);
+    for(let i=0;i<toks.length;i++){
+      let got=null,acc='',j=i;
+      for(;j<Math.min(toks.length,i+4);j++){acc+=toks[j];const n=norm(acc);if(n){got=n;break}}
+      if(got){out.push(got);i=j}
+      else if((toks[i].match(/\d/g)||[]).length>=5)out.push(toks[i]); // looks like a number but not valid: show it so it can be fixed
+    }
+  }
+  return out;
+}
+function pState(sn){const s=SECTIONS[cur];if(s.classify(sn)!=='sn')return['p-bad','Check this number'];return findInv(sn)>=0?['p-on','Already on list']:['p-new','New']}
+function drawPaste(){
+  const seen=new Set();
+  $('plist').innerHTML=prows.map((sn,j)=>{const dup=seen.has(sn);seen.add(sn);const [c,t]=dup?['p-bad','Repeated']:pState(sn);
+    return `<li><input type="text" value="${esc(sn)}" data-j="${j}" inputmode="text" autocapitalize="characters"><span class="ptag ${c}">${t}</span><button class="ghost" data-x="${j}" aria-label="Remove">✕</button></li>`}).join('');
+  const good=pGood(),nNew=good.filter(sn=>findInv(sn)<0).length,uniq=new Set(prows).size,bad=uniq-good.length,rep=prows.length-uniq;
+  $('pActs').hidden=!good.length;$('pAdd').textContent=`Add ${good.length} to list`;
+  $('pInfo').textContent=prows.length?`${good.length} ready (${nNew} new, ${good.length-nNew} already on list)${rep?` · ${rep} repeated`:''}${bad?` · ${bad} to check (red), fix or remove`:''}.`:'';
+}
+function pGood(){const s=SECTIONS[cur];return [...new Set(prows)].filter(sn=>s.classify(sn)==='sn')}
+function pCheck(){prows=extractSerials($('pasteBox').value);if(!prows.length)toast('No serial numbers found in that text.');drawPaste()}
+function pApply(){
+  const good=pGood();if(!good.length)return 0;
+  batch=good.map(sn=>{const i=findInv(sn);return i>=0?{type:'found',idx:i,sn,codes:[sn]}:{type:'new',sn,codes:[sn],i1:'',i2:''}});
+  const n=applyBatch();prows=[];$('pasteBox').value='';ls.del('paste-'+cur);drawPaste();$('pastePanel').hidden=true;return n;
+}
+$('pasteBtn').addEventListener('click',()=>{const p=$('pastePanel');p.hidden=!p.hidden;if(!p.hidden){$('pasteBox').value=ls.get('paste-'+cur,'');prows=[];drawPaste();p.scrollIntoView({behavior:'smooth'})}});
+$('pasteBox').addEventListener('input',()=>ls.set('paste-'+cur,$('pasteBox').value));
+$('pClip').addEventListener('click',async()=>{try{const t=await navigator.clipboard.readText();if(!t){toast('Clipboard is empty');return}const b=$('pasteBox');b.value=(b.value.trim()?b.value.trim()+'\n':'')+t;ls.set('paste-'+cur,b.value);pCheck()}catch(e){toast('Long-press the box and tap Paste',3000);$('pasteBox').focus()}});
+$('pCheck').addEventListener('click',pCheck);
+$('plist').addEventListener('change',e=>{const j=e.target.dataset.j;if(j==null)return;prows[+j]=e.target.value.trim().toUpperCase().replace(/\s+/g,'');drawPaste()});
+$('plist').addEventListener('click',e=>{const b=e.target.closest('button[data-x]');if(!b)return;prows.splice(+b.dataset.x,1);drawPaste()});
+$('pAdd').addEventListener('click',()=>{const n=pApply();toast(`${n} added to the list. Tap "Update Excel sheet" to save.`,3000)});
+$('pAddSave').addEventListener('click',async()=>{const n=pApply();if(!n)return;toast(`${n} added. Saving to Excel…`);await push()});
+$('pClose').addEventListener('click',()=>{$('pastePanel').hidden=true});
 
 /* ================= settings ================= */
 async function saveSettings(){
