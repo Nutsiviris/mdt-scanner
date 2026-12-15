@@ -166,9 +166,13 @@ const SECTIONS={
   mobile:{name:"Mobile Radios",blurb:"M7300 bus radios",group:"radios",match:/mobile|m7300/i,newFile:"M7300_Mobile_GPS_Radios.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["dc","DC Number",/dc\s*(number|#|no)/i],["model","Radio Type",/type|model/i],["status","Status",/^status/i]],
     statuses:["In Service","Spare","Out for Repair"],keys:["sn","dc"],classify:c=>c.length>=5?"sn":null},
-  portable:{name:"Portable Radios",blurb:"Handhelds (P7300, XL-45P…)",group:"radios",match:/portable|handheld/i,newFile:"MDT_Portable_Radio_Inventory.xlsx",
+  portable:{name:"Portable Radios – P5100",blurb:"P5100 out of service & spares",group:"radios",match:/^(?!.*p7300).*(portable|handheld)/i,newFile:"MDT_Portable_Radio_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["model","Model",/model|type/i],["status","Status",/^status/i]],
-    statuses:["Out of Service","In Service","Spare","Out for Repair"],keys:["sn"],classify:c=>/^9\d{6,7}$/.test(c)?"sn":null,confirm:2},
+    statuses:["Out of Service","Spare","In Service","Out for Repair"],keys:["sn"],classify:c=>/^9\d{6,7}$/.test(c)?"sn":null,confirm:2,defModel:"P5100"},
+  p7300:{name:"Portable Radios – P7300",blurb:"P7300 out of service & spares",group:"radios",match:/p7300/i,newFile:"MDT_P7300_Portable_Inventory.xlsx",
+    cols:[["sn","Serial Number",/serial|s\/n/i],["model","Model",/model|type/i],["status","Status",/^status/i]],
+    statuses:["Out of Service","Spare","In Service","Out for Repair"],keys:["sn"],classify:c=>/^A4[0-9A-F]{9,11}$/.test(c)?"sn":null,confirm:2,defModel:"P7300",
+    ocr:{O:'0',Q:'0',I:'1',L:'1','|':'1',Z:'2',S:'5',G:'6'}},
   signs:{name:"Destination Signs",blurb:"Signs & controllers",match:/sign/i,newFile:"MDT_Destination_Sign_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
     statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null},
@@ -176,7 +180,7 @@ const SECTIONS={
     cols:[["sn","Serial Number",/serial|s\/n/i],["part","Part #",/part/i],["status","Status",/^status/i]],
     statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null}
 };
-const GROUPS={radios:{name:"Radios",blurb:"Mobile & portable radios",children:["mobile","portable"]}};
+const GROUPS={radios:{name:"Radios",blurb:"Mobile & portable radios",children:["mobile","portable","p7300"]}};
 const HOME_ORDER=["modems","radios","signs","clever"];
 const SEEN_HDR="Last Scanned";
 
@@ -218,12 +222,13 @@ function drawNewStat(){const s=SECTIONS[cur],v=newStatus();$('newStat').innerHTM
 function show(v){['home','sec','settings'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
 async function openSec(k){
   cur=k;const s=SECTIONS[k];show('sec');$('pastePanel').hidden=true;drawNewStat();$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
-  if(k==='portable'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
-  wb=ws=map=remote=null;inv=ls.get('inv-'+k,[]);render();
+  if(k==='portable'||k==='p7300'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
+  wb=ws=map=remote=null;inv=ls.get('inv-'+k,[]);if(s.defModel)inv.forEach(m=>{if(!m.model)m.model=s.defModel});render();
   if(cfg().token)await pull();else setConn($('conn'),'warn','Not connected to GitHub. Tap ⚙ on the home screen.');
   const saved=ls.get('batch-'+k,[]);
   if(cur===k&&saved.length){batch=saved;const n=applyBatch();if(n)toast(`↺ Recovered ${n} scan${n>1?'s':''} from last time. Tap "Update Excel sheet" to save.`,4500)}
   if(cur===k&&k==='portable'&&!ls.get('oos-portable',false)&&inv.length){inv.forEach(m=>m.status='Out of Service');markDirty();render();ls.set('oos-portable',true);toast('All portables set to Out of Service. Tap "Update Excel sheet" to save.',4500)}
+  if(cur===k&&k==='portable'&&!ls.get('model-p5100',false)&&inv.length){markDirty();render();ls.set('model-p5100',true);toast('All radios here are now marked P5100. Tap "Update Excel sheet" to save.',4500)}
 }
 function openSettings(){const c=cfg();$('sOwner').value=c.owner;$('sRepo').value=c.repo;$('sToken').value=c.token;$('sResult').textContent='';show('settings');$('title').textContent='Settings';$('sub').textContent='GitHub connection'}
 function openGroup(g){cur=null;const G=GROUPS[g];drawTiles(G.children);show('home');$('back').hidden=false;$('gear').hidden=true;$('title').textContent=G.name;$('sub').textContent=G.blurb;homeConn()}
@@ -244,7 +249,7 @@ function parseWb(){
     if(/total/i.test(sn)){totalRow=r;break}
     const m={row:r,seen:'',added:false};
     s.cols.forEach(([k])=>{if(cols[k]!=null)m[k]=cellText(ws.getRow(r).getCell(cols[k])).trim()});
-    m.sn=sn.toUpperCase();m.rail=/^y/i.test(m.rail||'');if(!m.status)m.status=s.statuses[0];
+    m.sn=sn.toUpperCase();m.rail=/^y/i.test(m.rail||'');if(!m.status)m.status=s.statuses[0];if(s.defModel&&!m.model)m.model=s.defModel;
     if(cols.seen)m.lastSeen=cellText(ws.getRow(r).getCell(cols.seen)).trim();
     if(!items.some(x=>x.sn===m.sn))items.push(m);lastData=r;
   }
@@ -285,6 +290,7 @@ function applyToWb(){
   const {cols,hdr}=map;const hrow=ws.getRow(hdr);
   const addHeader=(key,title)=>{map.lastCol++;cols[key]=map.lastCol;const c=hrow.getCell(map.lastCol);const ref=hrow.getCell(map.lastCol-1);c.value=title;c.style=JSON.parse(JSON.stringify(ref.style||{}));ws.getColumn(map.lastCol).width=Math.max(16,title.length+4)};
   if(cols.status==null)addHeader('status','Status');
+  if(s.defModel&&cols.model==null)addHeader('model','Model');
   if(cols.seen==null)addHeader('seen',SEEN_HDR);
   if(s.keys.includes('i1')){if(cols.i1==null)addHeader('i1','IMEI 1');if(cols.i2==null)addHeader('i2','IMEI 2')}
   const styleFrom=map.lastData>hdr?ws.getRow(map.lastData):null;
@@ -372,7 +378,7 @@ function markDirty(){dedupe();ls.set('inv-'+cur,inv);ls.set('dirty-'+cur,true)}
 function render(){
   if(!cur)return;const s=SECTIONS[cur],q=$('q').value.trim().toUpperCase();
   const showCols=s.cols.filter(c=>c[0]!=='rail');
-  const hm=k=>['i1','i2','model','part','dc'].includes(k)?'hm':'';
+  const hm=k=>(['i1','i2','part','dc'].includes(k)||(k==='model'&&!s.defModel))?'hm':'';
   $('thead').innerHTML=`<tr><th>#</th>${showCols.map(c=>`<th class="${hm(c[0])}">${esc(c[1])}</th>`).join('')}</tr>`;
   $('rows').innerHTML=inv.map((m,i)=>({m,i})).filter(({m})=>!q||s.cols.map(c=>m[c[0]]||'').join(' ').toUpperCase().includes(q)).map(({m,i})=>
    `<tr class="${m.added?'added':m.seen?'seen':''}"><td>${i+1}</td>${showCols.map(c=>{
@@ -442,7 +448,7 @@ function applyBatch(){
   for(const b of batch.slice().reverse()){
     if(b.type==='found'){const fi=findInv(b.sn);if(fi>=0){inv[fi].seen=when;if(chg)inv[fi].status=ns;n++}}
     else{const ex=findInv(b.sn);if(ex>=0){inv[ex].seen=when;if(chg)inv[ex].status=ns;if(b.i1&&!inv[ex].i1)inv[ex].i1=b.i1;if(b.i2&&!inv[ex].i2)inv[ex].i2=b.i2}
-      else inv.push({sn:b.sn,i1:b.i1,i2:b.i2,status:ns,seen:when,added:true,row:0});n++}
+      else inv.push({sn:b.sn,i1:b.i1,i2:b.i2,model:s.defModel||'',status:ns,seen:when,added:true,row:0});n++}
   }
   batch=[];ls.del('batch-'+cur);if(n)markDirty();render();return n;
 }
@@ -479,7 +485,7 @@ let prows=[];
 const OCR={O:'0',Q:'0',D:'0',I:'1',L:'1','|':'1',Z:'2',S:'5',B:'8',G:'6'};
 function extractSerials(text){
   const s=SECTIONS[cur],ok=t=>s.classify(t)==='sn',out=[];
-  const fix=t=>t.replace(/[OQDILZSBG|]/g,c=>OCR[c]);
+  const om=s.ocr||OCR,ore=new RegExp('['+Object.keys(om).map(c=>/[A-Z0-9]/.test(c)?c:'\\'+c).join('')+']','g');const fix=t=>t.replace(ore,c=>om[c]);
   const norm=t=>ok(t)?t:ok(fix(t))?fix(t):null;
   for(const line0 of String(text).toUpperCase().split(/[\r\n,;]+/)){
     const line=line0.replace(/\b(SERIAL|SER|S\/N|SN)(?=[\s.:#-]*[0-9A-Z])[\s.:#-]*/g,' ');
