@@ -45,6 +45,10 @@ th.srt{cursor:pointer;user-select:none;-webkit-tap-highlight-color:rgba(242,169,
 td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 td.mono{font:700 13px monospace;word-break:break-all}td.im{font:12px monospace;color:var(--mute)}
 tr.seen td{background:#e7f5ec}tr.added td{background:#fff3dc}
+.qrow{display:flex;gap:8px;align-items:stretch}.qrow input{flex:1;margin:0}.qrow button{flex:none;width:64px;font-size:24px;padding:0}
+button.del{min-height:30px;padding:2px 8px;font-size:13px;background:#fff;color:var(--bad);border:2px solid var(--bad);border-radius:8px;margin-top:4px;display:block}
+#lookRes{border:3px solid var(--gold)}#lookRes.ok{border-color:var(--ok)}#lookRes.new{border-color:var(--bad)}#lookRes h3{margin:0 0 6px}#lookRes select{width:100%;margin:6px 0;font-size:16px;padding:8px}
+tr.hit td{outline:3px solid var(--gold);outline-offset:-3px}
 .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;margin:3px 3px 0 0}
 .t-s{background:#d1f2dd;color:var(--ok)}.t-n{background:#ffe2b3;color:var(--new)}.t-r{background:var(--gold);color:var(--navy);font-weight:700}
 select{font-size:14px;padding:6px;border-radius:8px;border:1px solid var(--line);max-width:100%}
@@ -181,7 +185,8 @@ button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
     </div>
     <div class="sum" id="sum"></div>
     <div class="info" id="info"></div>
-    <input type="search" id="q" placeholder="Search">
+    <div class="qrow"><input type="search" id="q" placeholder="Search serial, model, status"><button id="qScan" aria-label="Scan to search">📷</button></div>
+    <div class="card" id="lookRes" hidden></div>
     <table><thead id="thead"></thead><tbody id="rows"></tbody></table>
     <details class="more"><summary>More options</summary>
       <p class="info">These change your list. Each one asks you to tap twice.</p>
@@ -234,6 +239,7 @@ const ROSTERS={sdtoc:{name:"South Dade Radios",blurb:"Employee radios · serial 
 const MODELS=["XL-45P","P7300","P5100","XG-25P","Other"];
 const NSX='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 let scanTarget=false,rConf={};
+let R_hit=null,lookMode=false,lookSeen={};
 const R={key:null,file:null,people:[],remote:null,commit:'',sel:null,filt:'all',tab:'all',fromPhone:false};
 
 const SEEN_HDR="Last Scanned";
@@ -275,7 +281,7 @@ function drawNewStat(){const s=SECTIONS[cur],v=newStatus();$('newStat').innerHTM
 /* ================= views ================= */
 function show(v){['home','sec','settings','roster'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
 async function openSec(k){
-  cur=k;const s=SECTIONS[k];show('sec');$('pastePanel').hidden=true;drawNewStat();$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
+  cur=k;const s=SECTIONS[k];show('sec');$('pastePanel').hidden=true;$('lookRes').hidden=true;R_hit=null;drawNewStat();$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
   if(k==='portable'||k==='p7300'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
   wb=ws=map=remote=null;inv=ls.get('inv-'+k,[]);if(s.defModel)inv.forEach(m=>{if(!m.model)m.model=s.defModel});render();
   if(cfg().token)await pull();else setConn($('conn'),'warn','Not connected to GitHub. Tap ⚙ on the home screen.');
@@ -445,7 +451,7 @@ function render(){
   else if(grp)vis.sort((a,b)=>ord(a.m.status)-ord(b.m.status)||a.i-b.i);
   let lastGrp=null;
   $('rows').innerHTML=vis.map(({m,i})=>(grp&&m.status!==lastGrp?(lastGrp=m.status,`<tr class="grp"><td colspan="${showCols.length+1}">${esc(m.status||'No status')} · ${inv.filter(x=>x.status===m.status).length}</td></tr>`):'')+
-   `<tr class="${m.added?'added':m.seen?'seen':''}"><td>${i+1}</td>${showCols.map(c=>{
+   `<tr class="${m.added?'added':m.seen?'seen':''}${R_hit===m.sn?' hit':''}"><td>${i+1}${m.added?`<button class="del" data-del="${i}" aria-label="Remove">✕</button>`:''}</td>${showCols.map(c=>{
      if(c[0]==='status')return `<td><select data-i="${i}">${[...new Set([m.status,...s.statuses].filter(Boolean))].map(x=>`<option${x===m.status?' selected':''}>${esc(x)}</option>`).join('')}</select></td>`;
      if(c[0]==='sn')return `<td class="mono">${esc(m.sn)}${m.rail?'<br><span class="tag t-r">RAIL PRIORITY</span>':''}</td>`;
      return `<td class="im ${hm(c[0])}">${esc(m[c[0]])}</td>`}).join('')}</tr>`).join('');
@@ -475,6 +481,7 @@ function findInv(code){const s=SECTIONS[cur];return inv.findIndex(m=>s.keys.some
 let confirmSeen={};
 function handle(raw){
   if(scanTarget){rosterScan(raw);return}
+  if(lookMode){lookScan(raw);return}
   const s=SECTIONS[cur];const code=String(raw).trim().toUpperCase().replace(/^(S\/N:?|SN:?|IMEI:?)\s*/,'');
   const t=Date.now();
   // barcodes with no check digit can misread one digit: only accept a code after it reads the same twice
@@ -535,7 +542,7 @@ async function startScan(){
   if(!detector&&'BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','qr_code','data_matrix'].filter(x=>f.includes(x))})}catch(e){detector=null}}
   if(!detector&&!zx&&window.ZXing){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.QR_CODE]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}
   if(!detector&&!zx){$('msg').textContent='Barcode reader could not load. Check internet.';return}
-  $('msg').textContent=scanTarget?'Ready. Hover over the serial barcode (Ser.#) on the radio label.':`Ready. Hover over a barcode. New items go in as ${newStatus()}${$('chgOld').checked?' (changing existing too)':''}.`;loop();
+  $('msg').textContent=lookMode?'Lookup: hover over the Ser.# barcode. I will tell you if it is on the list.':scanTarget?'Ready. Hover over the serial barcode (Ser.#) on the radio label.':`Ready. Hover over a barcode. New items go in as ${newStatus()}${$('chgOld').checked?' (changing existing too)':''}.`;loop();
 }
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
 async function loop(){
@@ -548,7 +555,7 @@ async function loop(){
   timer=setTimeout(loop,150);
 }
 let torchOn=false,zoomCap=null,zoomLvl=1;
-function stopScan(){scanTarget=false;$('scanner').classList.remove('single');clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
+function stopScan(){scanTarget=false;lookMode=false;$('scanner').classList.remove('single');clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
 
 /* ================= paste / type serials ================= */
 let prows=[];
@@ -632,6 +639,28 @@ $('xfile').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
     if(cfg().token){try{const p=await findFile(SECTIONS[cur]);if(p){const g=await gh('/contents/'+pathEnc(p));remote={path:p,sha:g.sha}}}catch(_){}}
     markDirty();render();toast(`Loaded ${inv.length} items. Tap Update to save to GitHub.`)}catch(err){toast('Could not read that file')}});
 $('q').addEventListener('input',render);
+$('rows').addEventListener('click',e=>{const b=e.target.closest('button[data-del]');if(!b)return;const i=+b.dataset.del,m=inv[i];
+  if(!m||!m.added)return;if(!twice('del'+i,`Remove ${m.sn}? It was never saved to Excel. Tap ✕ again to remove.`))return;
+  inv.splice(i,1);markDirty();render();toast(`Removed ${m.sn}`)});
+$('qScan').addEventListener('click',()=>{if(!cur)return;lookMode=true;lookSeen={};$('scanner').classList.add('single');startScan()});
+function lookScan(raw){
+  const s=SECTIONS[cur],code=String(raw).trim().toUpperCase().replace(/^(SER\.?\s*#?|S\/N:?|SN:?|IMEI:?)\s*/,''),t=Date.now();
+  const i=findInv(code);
+  if(i<0&&s.classify(code)!=='sn'){showMsg('Not a serial for this list. Aim at the Ser.# barcode.',code);return}
+  if(i<0||s.confirm){const c=lookSeen[code];lookSeen[code]=(c&&t-c.at<5000)?{n:c.n+1,at:t}:{n:1,at:t};if(lookSeen[code].n<(s.confirm||1))return}
+  stopScan();beep(true);lookShow(code);
+}
+function lookShow(code,justAdded){
+  const s=SECTIONS[cur],i=findInv(code),box=$('lookRes');$('q').value=code;R_hit=i>=0?inv[i].sn:null;render();
+  if(i>=0){const m=inv[i];box.className='card ok';box.innerHTML=`<h3>${justAdded?'➕ Added to the list':'✔ Already on the list'}</h3><p class="mono"><b>${esc(m.sn)}</b> · ${esc(m.model||'')}</p><p>Row #${i+1} · Status: <b>${esc(m.status||'none')}</b>${m.added?' · <i>new, not saved yet</i>':''}</p><p class="info">To change it, use the status box in the list below.</p><div class="acts"><button class="ghost small" id="lkAgain">📷 Scan another</button><button class="ghost small" id="lkClose">Close</button></div>`}
+  else{box.className='card new';box.innerHTML=`<h3>✖ Not on the list</h3><p class="mono"><b>${esc(code)}</b></p><label for="lkSt">Add it as:</label><select id="lkSt">${s.statuses.map(x=>`<option${x===newStatus()?' selected':''}>${esc(x)}</option>`).join('')}</select><div class="acts"><button id="lkAdd">➕ Add to list</button><button class="ghost small" id="lkAgain">📷 Scan another</button><button class="ghost small" id="lkClose">Close</button></div>`}
+  box.hidden=false;box.scrollIntoView({behavior:'smooth',block:'start'});
+}
+$('lookRes').addEventListener('click',e=>{const id=e.target.id;
+  if(id==='lkClose'){$('lookRes').hidden=true;R_hit=null;$('q').value='';render()}
+  else if(id==='lkAgain'){$('lookRes').hidden=true;$('qScan').click()}
+  else if(id==='lkAdd'){const s=SECTIONS[cur],code=$('q').value.trim().toUpperCase();if(!code||findInv(code)>=0)return;
+    inv.push({sn:code,i1:'',i2:'',model:s.defModel||'',status:$('lkSt').value,seen:stamp(),added:true,row:0});markDirty();lookShow(code,true);toast(`Added ${code}. Tap "Update Excel sheet" to save.`,3000)}});
 $('rows').addEventListener('change',e=>{const i=e.target.dataset.i;if(i==null)return;inv[i].status=e.target.value;markDirty();render()});
 $('clearSeen').addEventListener('click',()=>{if(!twice('clear','This clears every scan mark. Tap again to confirm.'))return;inv.forEach(m=>{m.seen=''});markDirty();render();toast('Scan marks cleared')});
 
