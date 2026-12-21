@@ -41,6 +41,7 @@ input[type=search],input[type=text],input[type=password]{width:100%;font-size:16
 label{display:block;font-weight:700;font-size:14px;margin:8px 0 4px}
 table{width:100%;border-collapse:collapse;background:var(--card);font-size:14px}
 th{background:var(--navy);color:#fff;text-align:left;padding:8px;border-bottom:3px solid var(--gold)}
+th.srt{cursor:pointer;user-select:none;-webkit-tap-highlight-color:rgba(242,169,0,.3)}th.srt:active{background:#1b3a66}
 td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 td.mono{font:700 13px monospace;word-break:break-all}td.im{font:12px monospace;color:var(--mute)}
 tr.seen td{background:#e7f5ec}tr.added td{background:#fff3dc}
@@ -88,6 +89,21 @@ button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
 .nstat label{display:flex;align-items:center;gap:8px;font-weight:400;margin:8px 0 0;color:var(--mute)}.nstat input{width:20px;height:20px}
 [hidden]{display:none!important}
 @media(max-width:600px){th.hm,td.hm{display:none}}
+
+/* South Dade roster */
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{min-height:38px;padding:6px 12px;font-size:14px;background:#fff;color:var(--navy);border:2px solid var(--navy);border-radius:20px}
+.chip.on{background:var(--navy);color:#fff}.chip small{opacity:.75;font-weight:400}
+#rList{list-style:none;padding:0;margin:0}
+#rList li{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+#rList li.done{border-left-color:var(--ok)}#rList li.nor{border-left-color:var(--bad)}#rList .nr{font-weight:700;color:var(--bad);font-size:13px}#rList li.ed{background:#fff8e1}#rList li.none{border-left-color:var(--line);cursor:default;color:var(--mute)}
+#rList .who b{display:block}#rList small{display:block;color:var(--mute);font-size:12px}
+#rList .rad{text-align:right;flex:none;max-width:48%}#rList .rad .mono{font:700 13px monospace;word-break:break-all}#rList .add{color:var(--navy);font-weight:700}
+#rEdit{border:3px solid var(--gold)}#rEdit h2{margin:0}
+#rSn{font:700 20px monospace;letter-spacing:.5px}
+#rModel{font:700 16px Arial;padding:10px;width:100%;margin-bottom:10px}
+#rHint.bad{color:var(--bad)}#rHint.ok{color:var(--ok)}
+#scanner.single #batch,#scanner.single #addList,#scanner.single .sbar2{display:none}
 </style>
 </head>
 <body>
@@ -108,6 +124,36 @@ button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
       <div class="acts"><button id="sSave">Save &amp; test</button><button class="ghost" id="sClear">Remove token</button></div>
       <div class="info" id="sResult"></div>
     </div>
+  </section>
+
+  <section id="roster" hidden>
+    <div class="conn" id="rConn"><span class="dot"></span><span></span></div>
+    <div class="dirty" id="rDirty" hidden></div>
+    <div class="acts">
+      <button class="wide" id="rSave">Update Excel sheet</button>
+      <button class="wide mail" id="rMail">📧 Send email</button>
+      <button class="ghost small wide" id="rDl">Download copy</button>
+    </div>
+    <div class="card" id="rEdit" hidden>
+      <h2 id="rWho"></h2><p class="info" id="rJob"></p>
+      <label for="rSn">Serial number</label>
+      <input type="text" id="rSn" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Scan, paste or type">
+      <div class="info" id="rHint"></div>
+      <label for="rModel">Radio model</label>
+      <select id="rModel"></select>
+      <input type="text" id="rOther" placeholder="Type the model" hidden>
+      <div class="acts"><button class="wide mail" id="rOk">Save · next person</button><button class="ghost" id="rClose">Close</button><button class="ghost" id="rClear">Clear radio</button></div>
+    </div>
+    <div class="sum" id="rSum"></div>
+    <div class="chips" id="rFilt"><button class="chip on" data-f="all">Everyone</button><button class="chip" data-f="radio">Has radio</button><button class="chip" data-f="noradio">No radio</button><button class="chip" data-f="todo">Not checked</button></div>
+    <div class="chips" id="rTabs"></div>
+    <input type="search" id="rQ" placeholder="Search name, job or serial">
+    <ul id="rList"></ul>
+    <details class="more"><summary>More options</summary>
+      <p class="info">When Claude sends you an updated SDTOC.xlsx, load it here, then tap "Update Excel sheet" to put it in GitHub. It asks you to tap twice.</p>
+      <p class="info"><button class="ghost small" id="rLoad">Load roster from phone file</button></p>
+    </details>
+    <input type="file" id="rFile" accept=".xlsx" hidden>
   </section>
 
   <section id="sec" hidden>
@@ -156,6 +202,7 @@ button.mail{background:var(--gold);color:var(--navy);border-color:var(--gold)}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 {
 /* ================= sections ================= */
@@ -182,7 +229,13 @@ const SECTIONS={
     statuses:["In Stock","Installed","Out for Repair"],keys:["sn"],classify:c=>c.length>=5?"sn":null}
 };
 const GROUPS={radios:{name:"Radios",blurb:"Mobile & portable radios",children:["mobile","portable","p7300"]}};
-const HOME_ORDER=["modems","radios","signs","clever"];
+const HOME_ORDER=["modems","radios","sdtoc","signs","clever"];
+const ROSTERS={sdtoc:{name:"South Dade Radios",blurb:"Employee radios · serial & model",match:/sdtoc|south.?dade/i,newFile:"SDTOC.xlsx"}};
+const MODELS=["XL-45P","P7300","P5100","XG-25P","Other"];
+const NSX='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+let scanTarget=false,rConf={};
+const R={key:null,file:null,people:[],remote:null,commit:'',sel:null,filt:'all',tab:'all',fromPhone:false};
+
 const SEEN_HDR="Last Scanned";
 
 /* ================= helpers ================= */
@@ -211,7 +264,7 @@ async function findFile(sec){const list=await gh('/contents/');const f=list.find
 /* ================= state ================= */
 let cur=null,inv=[],wb=null,ws=null,map=null,remote=null,lastCommit=''; // remote={path,sha}
 
-function drawTiles(keys){$('tiles').innerHTML=keys.map(k=>{const s=SECTIONS[k]||GROUPS[k];return `<div class="tile" tabindex="0" data-k="${k}">${esc(s.name)}<small>${esc(s.blurb)}</small></div>`}).join('')}
+function drawTiles(keys){$('tiles').innerHTML=keys.map(k=>{const s=SECTIONS[k]||GROUPS[k]||ROSTERS[k];return `<div class="tile" tabindex="0" data-k="${k}">${esc(s.name)}<small>${esc(s.blurb)}</small></div>`}).join('')}
 drawTiles(HOME_ORDER);
 
 function setConn(el,cls,text){el.className='conn '+cls;el.lastElementChild.textContent=text}
@@ -220,7 +273,7 @@ function homeConn(){const c=cfg();c.token?setConn($('homeConn'),'ok',`Connected 
 function newStatus(){const s=SECTIONS[cur],v=ls.get('newstat-'+cur,s.statuses[0]);return s.statuses.includes(v)?v:s.statuses[0]}
 function drawNewStat(){const s=SECTIONS[cur],v=newStatus();$('newStat').innerHTML=s.statuses.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');$('chgOld').checked=false}
 /* ================= views ================= */
-function show(v){['home','sec','settings'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
+function show(v){['home','sec','settings','roster'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
 async function openSec(k){
   cur=k;const s=SECTIONS[k];show('sec');$('pastePanel').hidden=true;drawNewStat();$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
   if(k==='portable'||k==='p7300'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
@@ -234,7 +287,7 @@ async function openSec(k){
 function openSettings(){const c=cfg();$('sOwner').value=c.owner;$('sRepo').value=c.repo;$('sToken').value=c.token;$('sResult').textContent='';show('settings');$('title').textContent='Settings';$('sub').textContent='GitHub connection'}
 function openGroup(g){cur=null;const G=GROUPS[g];drawTiles(G.children);show('home');$('back').hidden=false;$('gear').hidden=true;$('title').textContent=G.name;$('sub').textContent=G.blurb;homeConn()}
 function home(){cur=null;drawTiles(HOME_ORDER);show('home');$('title').textContent='MDT Field Scanner';$('sub').textContent='Field Engineering & Systems Maintenance';homeConn()}
-function route(){const h=location.hash.slice(1);if(SECTIONS[h])openSec(h);else if(GROUPS[h])openGroup(h);else if(h==='setup')openSettings();else home()}
+function route(){const h=location.hash.slice(1);if(SECTIONS[h])openSec(h);else if(GROUPS[h])openGroup(h);else if(ROSTERS[h])openRoster(h);else if(h==='setup')openSettings();else home()}
 
 /* ================= workbook parse ================= */
 function parseWb(){
@@ -380,12 +433,18 @@ function render(){
   if(!cur)return;const s=SECTIONS[cur],q=$('q').value.trim().toUpperCase();
   const showCols=s.cols.filter(c=>c[0]!=='rail');
   const hm=k=>(['i1','i2','part','dc'].includes(k)||(k==='model'&&!s.defModel))?'hm':'';
-  $('thead').innerHTML=`<tr><th>#</th>${showCols.map(c=>`<th class="${hm(c[0])}">${esc(c[1])}</th>`).join('')}</tr>`;
+  const so=ls.get('sort-'+cur,null),arw=k=>so&&so.k===k?(so.d>0?' ▲':' ▼'):'';
+  $('thead').innerHTML=`<tr><th class="srt" data-k="#">#${arw('#')}</th>${showCols.map(c=>`<th class="srt ${hm(c[0])}" data-k="${c[0]}">${esc(c[1])}${arw(c[0])}</th>`).join('')}</tr>`;
   const vis=inv.map((m,i)=>({m,i})).filter(({m})=>!q||s.cols.map(c=>m[c[0]]||'').join(' ').toUpperCase().includes(q));
   const ord=x=>{const k=s.statuses.indexOf(x);return k<0?99:k};
-  if(s.grouped)vis.sort((a,b)=>ord(a.m.status)-ord(b.m.status)||a.i-b.i);
+  const nat=(x,y)=>String(x||'').localeCompare(String(y||''),undefined,{numeric:true,sensitivity:'base'});
+  const grp=s.grouped&&(!so||so.k==='status');
+  if(so&&so.k!=='#'){vis.sort((a,b)=>{const ea=!a.m[so.k],eb=!b.m[so.k];if(ea!==eb)return ea?1:-1;
+    return (so.k==='status'?ord(a.m.status)-ord(b.m.status):nat(a.m[so.k],b.m[so.k]))*so.d||a.i-b.i})}
+  else if(so&&so.k==='#'){if(so.d<0)vis.reverse()}
+  else if(grp)vis.sort((a,b)=>ord(a.m.status)-ord(b.m.status)||a.i-b.i);
   let lastGrp=null;
-  $('rows').innerHTML=vis.map(({m,i})=>(s.grouped&&m.status!==lastGrp?(lastGrp=m.status,`<tr class="grp"><td colspan="${showCols.length+1}">${esc(m.status||'No status')} · ${inv.filter(x=>x.status===m.status).length}</td></tr>`):'')+
+  $('rows').innerHTML=vis.map(({m,i})=>(grp&&m.status!==lastGrp?(lastGrp=m.status,`<tr class="grp"><td colspan="${showCols.length+1}">${esc(m.status||'No status')} · ${inv.filter(x=>x.status===m.status).length}</td></tr>`):'')+
    `<tr class="${m.added?'added':m.seen?'seen':''}"><td>${i+1}</td>${showCols.map(c=>{
      if(c[0]==='status')return `<td><select data-i="${i}">${[...new Set([m.status,...s.statuses].filter(Boolean))].map(x=>`<option${x===m.status?' selected':''}>${esc(x)}</option>`).join('')}</select></td>`;
      if(c[0]==='sn')return `<td class="mono">${esc(m.sn)}${m.rail?'<br><span class="tag t-r">RAIL PRIORITY</span>':''}</td>`;
@@ -397,6 +456,11 @@ function render(){
   $('info').textContent=inv.length?`${seen} of ${inv.length} scanned this round${added?` · ${added} new`:''}.`:'No items yet. Scan to start a list.';
   const d=ls.get('dirty-'+cur,false);$('dirty').hidden=!d;$('dirty').textContent='You have scans not saved to the Excel sheet yet. Tap "Update Excel sheet".';
 }
+
+$('thead').addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(!th||!cur)return;
+  const k=th.dataset.k,so=ls.get('sort-'+cur,null);
+  ls.set('sort-'+cur,so&&so.k===k?{k,d:-so.d}:{k,d:1});render();
+  toast(`Sorted by ${th.textContent.replace(/[▲▼]/g,'').trim()} ${ls.get('sort-'+cur).d>0?'(A→Z / low→high)':'(Z→A / high→low)'}`)});
 
 /* ================= feedback ================= */
 let actx;
@@ -410,6 +474,7 @@ let lastCode='',lastAt=0,batch=[];
 function findInv(code){const s=SECTIONS[cur];return inv.findIndex(m=>s.keys.some(k=>m[k]&&m[k].toUpperCase()===code))}
 let confirmSeen={};
 function handle(raw){
+  if(scanTarget){rosterScan(raw);return}
   const s=SECTIONS[cur];const code=String(raw).trim().toUpperCase().replace(/^(S\/N:?|SN:?|IMEI:?)\s*/,'');
   const t=Date.now();
   // barcodes with no check digit can misread one digit: only accept a code after it reads the same twice
@@ -470,7 +535,7 @@ async function startScan(){
   if(!detector&&'BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','qr_code','data_matrix'].filter(x=>f.includes(x))})}catch(e){detector=null}}
   if(!detector&&!zx&&window.ZXing){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.QR_CODE]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}
   if(!detector&&!zx){$('msg').textContent='Barcode reader could not load. Check internet.';return}
-  $('msg').textContent=`Ready. Hover over a barcode. New items go in as ${newStatus()}${$('chgOld').checked?' (changing existing too)':''}.`;loop();
+  $('msg').textContent=scanTarget?'Ready. Hover over the serial barcode (Ser.#) on the radio label.':`Ready. Hover over a barcode. New items go in as ${newStatus()}${$('chgOld').checked?' (changing existing too)':''}.`;loop();
 }
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
 async function loop(){
@@ -483,7 +548,7 @@ async function loop(){
   timer=setTimeout(loop,150);
 }
 let torchOn=false,zoomCap=null,zoomLvl=1;
-function stopScan(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
+function stopScan(){scanTarget=false;$('scanner').classList.remove('single');clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;torchOn=false;$('scanner').classList.remove('on')}
 
 /* ================= paste / type serials ================= */
 let prows=[];
@@ -569,6 +634,172 @@ $('xfile').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
 $('q').addEventListener('input',render);
 $('rows').addEventListener('change',e=>{const i=e.target.dataset.i;if(i==null)return;inv[i].status=e.target.value;markDirty();render()});
 $('clearSeen').addEventListener('click',()=>{if(!twice('clear','This clears every scan mark. Tap again to confirm.'))return;inv.forEach(m=>{m.seen=''});markDirty();render();toast('Scan marks cleared')});
+
+/* ================= South Dade roster (SDTOC) ================= */
+function guessModel(sn){sn=(sn||'').toUpperCase();if(/^A4019/.test(sn))return 'XL-45P';if(/^A401[0-2]/.test(sn))return 'P7300';if(/^9\d{6,7}$/.test(sn))return 'P5100';return ''}
+const snOk=sn=>/^(A4[0-9A-F]{9,11}|9\d{6,7})$/.test(sn);
+const cleanSn=t=>String(t||'').toUpperCase().replace(/\b(SER\.?\s*#?|SERIAL\s*(NO\.?|#)?|S\/N|SN)\s*[:#.-]*\s*/g,'').replace(/[\s-]+/g,'');
+const tabLabel=t=>/^comms/i.test(t)?'Comms':t;
+const rEdits=()=>ls.get('roster-'+R.key,{}),setEdits=e=>ls.set('roster-'+R.key,e);
+function rv(p){const e=rEdits()[p.key];return e?{sn:e.sn,model:e.model,ed:true}:{sn:p.sn,model:p.model,ed:false}}
+const colOf=ref=>ref.replace(/\d+/g,''),colN=c=>[...c].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0);
+async function zipParse(buf){
+  const zip=await JSZip.loadAsync(buf),P=new DOMParser();
+  const X=async p=>{const f=zip.file(p);return f?P.parseFromString(await f.async('string'),'application/xml'):null};
+  const ssDoc=await X('xl/sharedStrings.xml');
+  const ss=ssDoc?[...ssDoc.getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];
+  const wbDoc=await X('xl/workbook.xml'),rel=await X('xl/_rels/workbook.xml.rels');const rmap={};
+  [...rel.getElementsByTagName('Relationship')].forEach(r=>rmap[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const sheets=[];
+  for(const sh of [...wbDoc.getElementsByTagName('sheet')]){
+    const rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+    let t=rmap[rid];if(!t)continue;t=t.replace(/^\//,'');const path=t.startsWith('xl/')?t:'xl/'+t;
+    sheets.push({name:sh.getAttribute('name'),path,doc:await X(path)});
+  }
+  return {zip,ss,sheets};
+}
+function cellVal(c,ss){const t=c.getAttribute('t');if(t==='inlineStr')return [...c.getElementsByTagName('t')].map(x=>x.textContent).join('');
+  const v=c.getElementsByTagName('v')[0];if(!v)return '';return t==='s'?(ss[+v.textContent]||''):v.textContent}
+function readPeople(){
+  const out=[];
+  for(const sh of R.file.sheets){
+    if(!sh.doc)continue;let hdr=null,snCol=null,mdCol=null;
+    for(const row of [...sh.doc.getElementsByTagName('row')]){
+      const r=+row.getAttribute('r'),cells={};
+      for(const c of [...row.getElementsByTagName('c')])cells[colOf(c.getAttribute('r'))]=cellVal(c,R.file.ss).trim();
+      if(!hdr){const k=Object.keys(cells).find(k=>/^serial/i.test(cells[k]));
+        if(k){hdr={};for(const [col,v] of Object.entries(cells))if(v)hdr[v.toUpperCase()]=col;snCol=k;mdCol=(Object.entries(hdr).find(([h])=>/MODEL/.test(h))||[])[1]||null}continue}
+      const g=h=>hdr[h]?cells[hdr[h]]||'':'';
+      const name=g('NAME')||[g('FIRST NAME'),g('LAST NAME')].filter(Boolean).join(' ');
+      if(!name)continue;
+      out.push({key:sh.name+'|'+r,sheet:sh.name,row:r,name,job:g('POSITION')||g('JOBCODE DESCR')||g('TITLE'),emp:g('ID')||g('EMPLID'),snCol,mdCol,sn:cells[snCol]||'',model:mdCol?cells[mdCol]||'':''});
+    }
+  }
+  return out;
+}
+function setCell(doc,r,col,val){
+  const row=[...doc.getElementsByTagName('row')].find(x=>+x.getAttribute('r')===r);if(!row||!col)return;
+  const ref=col+r,cs=[...row.getElementsByTagName('c')];let c=cs.find(x=>x.getAttribute('r')===ref);
+  if(!c){c=doc.createElementNS(NSX,'c');c.setAttribute('r',ref);const s0=cs[0]&&cs[0].getAttribute('s');if(s0)c.setAttribute('s',s0);
+    row.insertBefore(c,cs.find(x=>colN(colOf(x.getAttribute('r')))>colN(col))||null)}
+  while(c.firstChild)c.removeChild(c.firstChild);
+  if(!val){c.removeAttribute('t');return}
+  c.setAttribute('t','inlineStr');const is=doc.createElementNS(NSX,'is'),t=doc.createElementNS(NSX,'t');t.textContent=val;is.appendChild(t);c.appendChild(is);
+}
+async function rosterBuild(){
+  const ed=rEdits();
+  for(const [k,v] of Object.entries(ed)){const p=R.people.find(x=>x.key===k);if(!p)continue;const sh=R.file.sheets.find(x=>x.name===p.sheet);setCell(sh.doc,p.row,p.snCol,v.sn);setCell(sh.doc,p.row,p.mdCol,v.model)}
+  const S=new XMLSerializer();for(const sh of R.file.sheets)if(sh.doc)R.file.zip.file(sh.path,S.serializeToString(sh.doc));
+  return R.file.zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'});
+}
+const ghBuf=async f=>bufFromB64(f.content&&f.encoding==='base64'?f.content:(await gh('/git/blobs/'+f.sha)).content);
+async function rosterPull(){
+  R.file=null;R.people=[];R.remote=null;R.fromPhone=false;rosterRender();
+  if(!cfg().token){setConn($('rConn'),'warn','Not connected to GitHub. Tap ‹ then ⚙ to connect.');return}
+  setConn($('rConn'),'','Opening roster from GitHub…');
+  try{
+    const list=await gh('/contents/');const f0=list.find(x=>x.type==='file'&&/\.xlsx$/i.test(x.name)&&ROSTERS[R.key].match.test(x.name));
+    if(!f0){setConn($('rConn'),'warn','The roster is not in GitHub yet. Open "More options" at the bottom → Load roster from phone file.');rosterRender();return}
+    const f=await gh('/contents/'+pathEnc(f0.path));R.file=await zipParse(await ghBuf(f));R.remote={path:f0.path,sha:f.sha};R.people=readPeople();
+    setConn($('rConn'),R.people.length?'ok':'err',R.people.length?`Connected · ${f0.path}`:'No "SERIAL NUMBER" column found in the roster.');rosterRender();
+  }catch(e){setConn($('rConn'),'err',e.status===401?'Token not accepted. Tap ‹ then ⚙ to fix.':'Could not open: '+e.message)}
+}
+async function rosterDownload(){
+  try{const buf=await rosterBuild();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const d=new Date(),p=n=>String(n).padStart(2,'0');a.download=`${((R.remote&&R.remote.path)||ROSTERS[R.key].newFile).split('/').pop().replace(/\.xlsx$/i,'')} ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}.xlsx`;
+    document.body.appendChild(a);a.click();a.remove();return true}catch(e){toast('Download failed: '+e.message);return false}
+}
+async function rosterPush(){
+  if(!R.file){toast('No roster loaded yet.');return false}
+  if(!cfg().token){toast('Not connected. Downloading a copy instead.');return rosterDownload()}
+  const btn=$('rSave');btn.disabled=true;btn.textContent='Updating…';let ok=false;
+  try{
+    if(R.remote&&R.remote.sha&&!R.fromPhone){const f=await gh('/contents/'+pathEnc(R.remote.path));
+      if(f.sha!==R.remote.sha){R.file=await zipParse(await ghBuf(f));R.people=readPeople();R.remote.sha=f.sha}}
+    const buf=await rosterBuild(),path=(R.remote&&R.remote.path)||ROSTERS[R.key].newFile;
+    const body={message:`Scanner update: ${ROSTERS[R.key].name} · ${stamp()}`,content:b64FromBuf(buf)};if(R.remote&&R.remote.sha)body.sha=R.remote.sha;
+    const res=await gh('/contents/'+pathEnc(path),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    R.remote={path,sha:res.content.sha};R.commit=(res.commit&&res.commit.sha)||'';R.fromPhone=false;
+    R.file=await zipParse(buf);setEdits({});R.people=readPeople();
+    setConn($('rConn'),'ok',`Connected · ${path}`);rosterRender();toast('✔ Excel sheet updated on GitHub',3000);ok=true;
+  }catch(e){toast(e.status===409?'Sheet changed elsewhere. Tap Update again.':e.status===403||e.status===401?'Token cannot write. Check token permissions (Contents: Read and write).':'Update failed: '+e.message,4500)}
+  btn.disabled=false;btn.textContent='Update Excel sheet';return ok;
+}
+async function rosterMail(){
+  if(!cfg().token){toast('Not connected to GitHub. Downloading a copy instead.');return rosterDownload()}
+  const btn=$('rMail');btn.disabled=true;btn.textContent='Sending…';
+  try{
+    let saved=true;if(Object.keys(rEdits()).length||R.fromPhone||!(R.remote&&R.remote.sha))saved=await rosterPush();
+    await rosterDownload();
+    if(!saved){toast('Copy downloaded to your phone. Email NOT sent because the Excel update failed.',5000);return}
+    await gh('/dispatches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_type:'email-sheet',
+      client_payload:{path:R.remote.path,commit:R.commit||'',section:ROSTERS[R.key].name,when:stamp(),total:R.people.length,scanned:R.people.filter(p=>p.sn).length}})});
+    toast('✔ Copy downloaded · Email on its way (about 1 minute)',4500);
+  }catch(e){toast(e.status===403||e.status===401?'Copy downloaded. Email not sent: token needs Contents: Read and write.':e.status===404?'Copy downloaded. Email not sent: email setup missing in mdt-inventory.':'Copy downloaded. Email not sent: '+e.message,5500)}
+  finally{btn.disabled=false;btn.textContent='📧 Send email'}
+}
+function rosterRender(){
+  const ed=rEdits(),nEd=Object.keys(ed).length+(R.fromPhone?1:0);
+  $('rDirty').hidden=!nEd;$('rDirty').textContent=R.fromPhone?'Roster loaded from your phone. Tap "Update Excel sheet" to put it in GitHub.':`${nEd} radio${nEd>1?'s':''} not saved to Excel yet. Tap "Update Excel sheet".`;
+  const ppl=R.people,inTab=p=>R.tab==='all'||p.sheet===R.tab,base=ppl.filter(inTab),isNo=v=>/^NO\s*RADIO$/i.test(v.sn||''),st=p=>{const v=rv(p);return !v.sn?'todo':isNo(v)?'noradio':'radio'},nH=base.filter(p=>st(p)==='radio').length,nN=base.filter(p=>st(p)==='noradio').length;
+  const tabs=[...new Set(ppl.map(p=>p.sheet))];if(R.tab!=='all'&&!tabs.includes(R.tab))R.tab='all';
+  $('rTabs').innerHTML=tabs.length>1?['all',...tabs].map(t=>`<button class="chip${R.tab===t?' on':''}" data-t="${esc(t)}">${t==='all'?'All tabs':esc(tabLabel(t))} <small>${t==='all'?ppl.length:ppl.filter(p=>p.sheet===t).length}</small></button>`).join(''):'';
+  const cnt=m=>base.filter(p=>rv(p).model===m).length,others=base.filter(p=>st(p)==='radio'&&!MODELS.slice(0,4).includes(rv(p).model)).length;
+  $('rSum').innerHTML=ppl.length?[['Has radio',nH],['No radio',nN],['Not checked',base.length-nH-nN],...MODELS.slice(0,4).filter(m=>cnt(m)).map(m=>[m,cnt(m)]),...(others?[['Other model',others]]:[])].map(([l,n])=>`<div><b>${n}</b><small>${esc(l)}</small></div>`).join(''):'';
+  [...$('rFilt').children].forEach(b=>b.classList.toggle('on',b.dataset.f===R.filt));
+  const q=$('rQ').value.trim().toUpperCase();
+  const vis=base.filter(p=>{const v=rv(p);return (R.filt==='all'||st(p)===R.filt)&&(!q||(p.name+' '+p.job+' '+p.emp+' '+v.sn+' '+v.model).toUpperCase().includes(q))});
+  $('rList').innerHTML=vis.map(p=>{const v=rv(p);return `<li data-k="${esc(p.key)}" class="${st(p)==='radio'?'done':st(p)==='noradio'?'nor':''}${v.ed?' ed':''}"><div class="who"><b>${esc(p.name)}</b><small>${esc(tabLabel(p.sheet))}${p.job?' · '+esc(p.job):''}</small></div><div class="rad">${isNo(v)?'<span class="nr">NO RADIO</span>':v.sn?`<span class="mono">${esc(v.sn)}</span><small>${esc(v.model||'Model?')}</small>`:'<small>Not checked yet</small>'}</div></li>`}).join('')||(ppl.length?'<li class="none">No one matches.</li>':'');
+}
+function rosterOpenEdit(k){
+  const p=R.people.find(x=>x.key===k);if(!p)return;R.sel=k;const v=rv(p);
+  $('rWho').textContent=p.name;$('rJob').textContent=[tabLabel(p.sheet),p.job,p.emp&&('ID '+p.emp)].filter(Boolean).join(' · ');
+  $('rSn').value=v.sn||'';setModel(v.model||guessModel(v.sn));rosterHint();$('rEdit').hidden=false;
+  $('rEdit').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function setModel(m){const known=MODELS.slice(0,4).includes(m);$('rModel').value=m?(known?m:'Other'):'';$('rOther').hidden=!(m&&!known);$('rOther').value=known?'':(m||'')}
+function curModel(){return $('rModel').value==='Other'?$('rOther').value.trim():$('rModel').value}
+function rosterHint(){
+  const sn=cleanSn($('rSn').value),h=$('rHint');if(!sn){h.className='info';h.textContent='Scan the Ser.# barcode, paste from a photo, or type it.';return}
+  const dup=R.people.find(p=>p.key!==R.sel&&rv(p).sn&&rv(p).sn.toUpperCase()===sn);
+  if(dup){h.className='info bad';h.textContent=`⚠ This serial is already on ${dup.name}.`;return}
+  if(!snOk(sn)){h.className='info bad';h.textContent='⚠ Doesn\'t look like a Harris serial (A4… or 9…). Check it before saving.';return}
+  const g=guessModel(sn);h.className='info ok';h.textContent=`✔ Looks right${g?' · '+g:''}`;
+}
+$('rModel').innerHTML='<option value="">Pick a model…</option>'+MODELS.map(m=>`<option>${m}</option>`).join('');
+$('rModel').addEventListener('change',()=>{$('rOther').hidden=$('rModel').value!=='Other';if(!$('rOther').hidden)$('rOther').focus()});
+$('rSn').addEventListener('input',()=>{const g=guessModel(cleanSn($('rSn').value));if(g&&(!curModel()||MODELS.slice(0,3).includes(curModel())))setModel(g);rosterHint()});
+$('rOk').addEventListener('click',()=>{
+  const p=R.people.find(x=>x.key===R.sel);if(!p)return;const sn=cleanSn($('rSn').value),model=curModel();
+  if(!sn){toast('Enter a serial number first, or tap Close.');return}
+  if(!snOk(sn)&&!twice('snbad','That serial looks unusual. Tap Save again to keep it anyway.'))return;
+  const ed=rEdits();if(sn===p.sn&&model===p.model)delete ed[p.key];else ed[p.key]={sn,model};setEdits(ed);
+  toast(`✔ ${p.name}: ${sn}${model?' · '+model:''}`);
+  const order=R.people.filter(x=>R.tab==='all'||x.sheet===R.tab),i=order.findIndex(x=>x.key===p.key);
+  const nxt=order.slice(i+1).concat(order.slice(0,i)).find(x=>!rv(x).sn);
+  rosterRender();if(nxt)rosterOpenEdit(nxt.key);else{$('rEdit').hidden=true;R.sel=null;toast('Everyone on this list has a radio entered.',3500)}
+});
+$('rClose').addEventListener('click',()=>{$('rEdit').hidden=true;R.sel=null});
+$('rClear').addEventListener('click',()=>{const p=R.people.find(x=>x.key===R.sel);if(!p)return;
+  if(!twice('rclr','This removes the serial and model for this person. Tap again to confirm.'))return;
+  const ed=rEdits();if(!p.sn&&!p.model)delete ed[p.key];else ed[p.key]={sn:'',model:''};setEdits(ed);$('rSn').value='';setModel('');rosterHint();rosterRender()});
+$('rFilt').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;R.filt=b.dataset.f;rosterRender()});
+$('rTabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;R.tab=b.dataset.t;rosterRender()});
+$('rQ').addEventListener('input',rosterRender);
+$('rSave').addEventListener('click',rosterPush);
+$('rMail').addEventListener('click',rosterMail);
+$('rDl').addEventListener('click',rosterDownload);
+$('rLoad').addEventListener('click',()=>{if(twice('rload',R.remote?'This replaces the roster in GitHub with a file from your phone. Tap again to continue.':'Pick SDTOC.xlsx from your phone. Tap again to continue.'))$('rFile').click()});
+$('rFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const file=await zipParse(await f.arrayBuffer());const keep=R.file;R.file=file;const ppl=readPeople();
+    if(!ppl.length){R.file=keep;toast('No "SERIAL NUMBER" column found in that file.',4000);return}
+    R.people=ppl;R.fromPhone=true;setEdits({});rosterRender();toast(`Loaded ${ppl.length} people. Tap "Update Excel sheet" to save it to GitHub.`,4500)}
+  catch(err){toast('Could not read that file.')}});
+function openRoster(k){
+  cur=null;R.key=k;R.sel=null;R.filt='all';R.tab='all';$('rQ').value='';$('rEdit').hidden=true;
+  show('roster');$('title').textContent=ROSTERS[k].name;$('sub').textContent=ROSTERS[k].blurb;rosterPull();
+}
+
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.addEventListener('hashchange',route);
 route();
