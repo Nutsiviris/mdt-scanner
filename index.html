@@ -218,7 +218,7 @@ const SECTIONS={
     classify:c=>/^N[0-9A-Z]{12,}$/.test(c)?"sn":/^\d{15}$/.test(c)?"imei":null},
   mobile:{name:"Mobile Radios",blurb:"M7300 bus radios",group:"radios",match:/mobile|m7300/i,newFile:"M7300_Mobile_GPS_Radios.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["dc","DC Number",/dc\s*(number|#|no)/i],["model","Radio Type",/type|model/i],["status","Status",/^status/i]],
-    statuses:["In Service","Spare","Out for Repair"],keys:["sn","dc"],classify:c=>c.length>=5?"sn":null},
+    statuses:["In Service","Spare","Out for Repair"],keys:["sn","dc"],classify:c=>/^A40[0-9A-Z]{8,10}$/.test(c)?"sn":null,confirm:2},
   portable:{name:"Portable Radios – P5100",blurb:"P5100 out of service & spares",group:"radios",match:/^(?!.*p7300).*(portable|handheld)/i,newFile:"MDT_Portable_Radio_Inventory.xlsx",
     cols:[["sn","Serial Number",/serial|s\/n/i],["model","Model",/model|type/i],["status","Status",/^status/i]],
     statuses:["Out of Service","Spare","In Service","Out for Repair"],keys:["sn"],classify:c=>/^9\d{6,7}$/.test(c)?"sn":null,confirm:2,defModel:"P5100"},
@@ -282,7 +282,7 @@ function drawNewStat(){const s=SECTIONS[cur],v=newStatus();$('newStat').innerHTM
 function show(v){['home','sec','settings','roster'].forEach(x=>$(x).hidden=x!==v);$('back').hidden=v==='home';$('gear').hidden=v!=='home';window.scrollTo(0,0)}
 async function openSec(k){
   cur=k;const s=SECTIONS[k];show('sec');$('pastePanel').hidden=true;$('lookRes').hidden=true;R_hit=null;drawNewStat();$('title').textContent=s.name;$('sub').textContent=s.blurb;$('q').value='';
-  if(k==='portable'||k==='p7300'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
+  if(k==='portable'||k==='p7300'||k==='mobile'){const ok=x=>x&&s.classify(String(x.sn||''))==='sn';const a=ls.get('inv-'+k,[]);ls.set('inv-'+k,a.filter(x=>!x.added||ok(x)));ls.set('batch-'+k,ls.get('batch-'+k,[]).filter(x=>ok(x)||(typeof x==='string'&&s.classify(x)==='sn')))}
   wb=ws=map=remote=null;inv=ls.get('inv-'+k,[]);if(s.defModel)inv.forEach(m=>{if(!m.model)m.model=s.defModel});render();
   if(cfg().token)await pull();else setConn($('conn'),'warn','Not connected to GitHub. Tap ⚙ on the home screen.');
   const saved=ls.get('batch-'+k,[]);
