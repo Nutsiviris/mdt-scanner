@@ -477,7 +477,7 @@ function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioCon
 
 /* ================= scan handling (batch) ================= */
 let lastCode='',lastAt=0,batch=[];
-function findInv(code){const s=SECTIONS[cur];return inv.findIndex(m=>s.keys.some(k=>m[k]&&m[k].toUpperCase()===code))}
+function findInv(code){const s=SECTIONS[cur],okSn=s.classify(code)==='sn';return inv.findIndex(m=>s.keys.some(k=>(k!=='sn'||okSn)&&m[k]&&m[k].toUpperCase()===code))}
 let confirmSeen={};
 function handle(raw){
   if(scanTarget){rosterScan(raw);return}
